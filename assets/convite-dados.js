@@ -1,39 +1,16 @@
 (() => {
   const $ = (id) => document.getElementById(id);
+  const shared = window.BenShared || {};
 
-  const INVITE_COPY_DEFAULTS = {
-    openingEyebrow: "Uma mensagem especial chegou para você",
-    openingTitle: "Prepare-se para uma",
-    openingHighlight: "grande aventura!",
-    startLabel: "Abrir convite",
-    openingSoundHint: "Ative o som para entrar na brincadeira",
-    buzzSoundHint: "Toque para ativar o som e entrar na brincadeira!",
-    missionText: "Você foi escolhido para esta missão!",
-    message: "Venha brincar, sorrir e viver uma aventura inesquecível com a gente.",
-    calendarHint: "adicionar à agenda",
-    timeLabel: "Hora da missão",
-    mapHint: "abrir mapa ↗",
-    giftTitle: "Diquinha de presente",
-    giftLoveLabel: "Gosto de",
-    giftLoveValue: "Tudo do universo Toy Story\nUniverso do Harry Potter\nBloquinhos de montar",
-    deadlinePrefix: "Confirme sua presença até",
-    deadlineSuffix: "💫",
-    confirmLabel: "Confirmar presença",
-    confirmNote: "Clique no botão para encontrar seu nome e responder.",
-    voiceCueTitle: "Um recado do Ben",
-    voiceCueHint: "Escute só um pouquinho…",
-    voiceCueTapHint: "Toque para ouvir o Ben",
-  };
-
-  const DEFAULT_GIFTS = ["Visto: 6 anos", "Calço: 27"];
-
-  const escapeHtml = (value) =>
+  const INVITE_COPY_DEFAULTS = Object.assign({}, shared.INVITE_COPY_DEFAULTS || {});
+  const DEFAULT_GIFTS = Array.isArray(shared.DEFAULT_GIFTS) ? shared.DEFAULT_GIFTS : ["Visto: 6 anos", "Calço: 27"];
+  const escapeHtml = shared.esc || ((value) =>
     String(value)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
+      .replace(/'/g, "&#39;"));
 
   const setText = (id, text) => {
     const el = $(id);
@@ -151,6 +128,7 @@
     setText("inviteMessage", copy.message);
     setText("animatedTimeLabel", copy.timeLabel);
     setText("giftTitle", copy.giftTitle);
+    setText("giftLoveLabel", copy.giftLoveLabel);
     setText("confirmButtonLabel", copy.confirmLabel);
     setText("confirmNote", copy.confirmNote);
     setText("benVoiceCueTitle", copy.voiceCueTitle);
@@ -185,7 +163,11 @@
     setText("animatedWeekday", weekday(date));
     const calendar = $("animatedDate");
     if (calendar) {
-      calendar.setAttribute("aria-label", longDate(date));
+      calendar.setAttribute("aria-label", "Adicionar " + longDate(date) + " à agenda");
+      if (calendar.tagName === "A") {
+        calendar.href = calendarHref(meta);
+        calendar.setAttribute("title", copy.calendarHint || "Adicionar à agenda");
+      }
     }
     setText("animatedTimeText", displayTime(time));
     const deadline = [copy.deadlinePrefix, longDate(rsvpDeadline), copy.deadlineSuffix]

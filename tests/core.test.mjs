@@ -1,0 +1,369 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const rootDir = path.resolve(import.meta.dirname, "..");
+
+const shared = require(path.join(rootDir, "assets", "invite-defaults.js"));
+const core = require(path.join(rootDir, "assets", "app-core.js"));
+const { guestKey } = require(path.join(rootDir, "assets", "guest-id.js"));
+
+test("guestKey gera IDs estáveis, ignora acentos/maiúsculas e separa adulto de criança", () => {
+  assert.equal(guestKey("João Silva", "adult"), guestKey("  joao   silva ", "adult"));
+  assert.notEqual(guestKey("João Silva", "adult"), guestKey("João Silva", "child"));
+  assert.match(guestKey("Maria", "adult"), /^g[0-9a-z]+$/);
+});
+
+test("shared utils: safeUrl, parseMoney, parseQuantity, displayGuestName e esc", () => {
+  assert.equal(shared.safeUrl("https://maps.app.goo.gl/abc"), "https://maps.app.goo.gl/abc");
+  assert.equal(shared.safeUrl("javascript:alert(1)"), "");
+  assert.equal(shared.safeUrl("https://exemplo.com/com espaco"), "");
+  assert.equal(shared.safeUrl("ftp://exemplo.com"), "");
+
+  assert.equal(shared.parseMoney("R$ 1.250,50"), 1250.5);
+  assert.equal(shared.parseMoney("-50"), 0);
+  assert.equal(shared.parseQuantity("0"), 1);
+  assert.equal(shared.parseQuantity(""), 1);
+  assert.equal(shared.parseQuantity("2,5"), 2.5);
+
+  assert.equal(shared.displayGuestName({ relation: "Tia", name: "Ana" }), "Tia Ana");
+  assert.equal(shared.displayGuestName({ relation: "Tia", name: "Tia Ana" }), "Tia Ana");
+  assert.equal(shared.esc('<script>"&\'</script>'), "&lt;script&gt;&quot;&amp;&#39;&lt;/script&gt;");
+});
+
+test("nonRsvpFingerprint ignora apenas RSVPs e detecta qualquer alteração estrutural", () => {
+  const base = {
+    meta: { name: "Ben", budget: 7000 },
+    items: [{ id: "i1", title: "Bolo", cost: 450, paid: 100 }],
+    guests: [
+      { id: "g1", name: "Maria", type: "adult", status: "pending", rsvpAt: "", rsvpMessage: "", guardians: [] },
+    ],
+    deletedGuestIds: [],
+  };
+
+  const onlyRsvp = structuredClone(base);
+  onlyRsvp.guests[0].status = "confirmed";
+  onlyRsvp.guests[0].rsvpAt = "2026-11-26T20:00:00.000Z";
+  onlyRsvp.guests[0].rsvpMessage = "Estaremos lá!";
+  onlyRsvp.guests.push({ id: "g2", name: "Convidado Novo", type: "adult", status: "confirmed", unlisted: true });
+
+  assert.equal(core.nonRsvpFingerprint(base), core.nonRsvpFingerprint(onlyRsvp));
+
+  const budgetEdited = structuredClone(onlyRsvp);
+  budgetEdited.meta.budget = 8500;
+  assert.notEqual(core.nonRsvpFingerprint(base), core.nonRsvpFingerprint(budgetEdited));
+
+  const itemEdited = structuredClone(onlyRsvp);
+  itemEdited.items[0].cost = 500;
+  assert.notEqual(core.nonRsvpFingerprint(base), core.nonRsvpFingerprint(itemEdited));
+});
+
+test("mergeRsvpsIntoState respeita timestamps, importa unlisted e limpa guardians de tombstones", () => {
+  const state = {
+    guests: [
+      { id: "a1", name: "João", type: "adult", status: "confirmed", rsvpAt: "2026-11-26T15:00:00.000Z", rsvpSource: "owner", guardians: [] },
+      { id: "a2", name: "Removido", type: "adult", status: "pending", rsvpAt: "", guardians: [] },
+      { id: "c1", name: "Lia", type: "child", status: "pending", rsvpAt: "", guardians: ["a1", "a2"] },
+    ],
+    deletedGuestIds: [],
+  };
+
+  const remote = {
+    guests: [
+      // RSVP mais antigo não deve sobrescrever edição manual mais recente
+      { id: "a1", name: "João", type: "adult", status: "declined", rsvpAt: "2026-11-26T10:00:00.000Z", rsvpSource: "guest" },
+      // RSVP mais novo deve atualizar
+      { id: "c1", name: "Lia", type: "child", status: "confirmed", rsvpAt: "2026-11-26T16:00:00.000Z", rsvpMessage: "Oba!", rsvpSource: "guest" },
+      // Novo convidado não listado
+      { id: "u1", name: "Carla", type: "adult", status: "confirmed", unlisted: true, rsvpAt: "2026-11-26T16:05:00.000Z" },
+    ],
+    deletedGuestIds: ["a2"],
+  };
+
+  const changed = core.mergeRsvpsIntoState(state, remote);
+  assert.ok(changed > 0);
+  assert.equal(state.guests.find((g) => g.id === "a1").status, "confirmed");
+  assert.equal(state.guests.find((g) => g.id === "a2"), undefined);
+  assert.deepEqual(state.guests.find((g) => g.id === "c1").guardians, ["a1"]);
+  assert.equal(state.guests.find((g) => g.id === "c1").status, "confirmed");
+  assert.equal(state.guests.find((g) => g.id === "u1").name, "Carla");
+});
+
+test("calculateItemCost, isHostGuest e parseCsvRows", () => {
+  assert.equal(core.calculateItemCost({ quantity: 10, unitPrice: 12.5, shipping: 20, discount: 5 }).total, 140);
+  assert.equal(
+    core.calculateItemCost({
+      quantity: 1,
+      unitPrice: 999,
+      subtasks: [
+        { quantity: 2, unitPrice: 50, cost: 100 },
+        { quantity: 3, unitPrice: 20, cost: 60 },
+      ],
+      shipping: 10,
+    }).total,
+    170
+  );
+
+  assert.equal(core.isHostGuest({ relation: "Mãe", name: "Ana" }), true);
+  assert.equal(core.isHostGuest({ relation: "Tia", name: "Ana" }), false);
+  assert.equal(core.countableGuests([{ relation: "Pai" }, { relation: "Tio" }]).length, 1);
+
+  const csv = '\uFEFFnome;tipo;observacoes\r\n"Maria; Silva";adulto;"Gosta de ""bolo"""\r\nLucas;crianca;Sem alergias';
+  const objs = core.csvObjects(csv);
+  assert.equal(objs.length, 2);
+  assert.equal(objs[0].nome, "Maria; Silva");
+  assert.equal(objs[0].observacoes, 'Gosta de "bolo"');
+});
+
+test("verifyRepoVisibility e githubContentsRequest impõem privacidade e tratam 404", async () => {
+  await assert.rejects(
+    () =>
+      core.verifyRepoVisibility({
+        owner: "user",
+        repo: "public-site",
+        token: "tok",
+        expectPrivate: true,
+        fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ private: false }) }),
+      }),
+    /público/i
+  );
+
+  const notFound = await core.githubContentsRequest({
+    owner: "user",
+    repo: "priv",
+    branch: "main",
+    path: "data.json",
+    token: "tok",
+    method: "GET",
+    fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+  });
+  assert.deepEqual(notFound, { notFound: true });
+});
+
+test("apps-script/rsvp.gs impõe inviteMode=links, permite pending em criança e limpar recado", () => {
+  const gsCode = fs.readFileSync(path.join(rootDir, "apps-script", "rsvp.gs"), "utf8");
+  let remoteData = {
+    meta: { inviteMode: "search", fatherPhone: "83999990001", motherPhone: "83999990002" },
+    guests: [
+      { id: "a1", name: "João", type: "adult", status: "confirmed", rsvpMessage: "Recado antigo", guardians: [] },
+      { id: "c1", name: "Lia", type: "child", status: "confirmed", guardians: ["a1"] },
+    ],
+  };
+
+  const sandbox = {
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => ({ GH_TOKEN: "t", GH_OWNER: "o", GH_REPO: "r", GH_BRANCH: "main", GH_PATH: "data.json" }[k] || ""),
+      }),
+    },
+    CacheService: { getScriptCache: () => null },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    ContentService: {
+      MimeType: { JSON: "application/json" },
+      createTextOutput: (txt) => ({ text: txt, setMimeType() { return this; } }),
+    },
+    Utilities: {
+      Charset: { UTF_8: "UTF-8" },
+      sleep: () => {},
+      base64Decode: (b64) => Buffer.from(b64, "base64"),
+      base64Encode: (str) => Buffer.from(str, "utf8").toString("base64"),
+      newBlob: (buf) => ({ getDataAsString: () => buf.toString("utf8") }),
+    },
+    UrlFetchApp: {
+      fetch: (url, opts) => {
+        if (url.endsWith("/repos/o/r")) {
+          return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ private: true }) };
+        }
+        if (opts.method === "get") {
+          return {
+            getResponseCode: () => 200,
+            getContentText: () =>
+              JSON.stringify({
+                sha: "sha1",
+                content: Buffer.from(JSON.stringify(remoteData), "utf8").toString("base64"),
+              }),
+          };
+        }
+        if (opts.method === "put") {
+          const payload = JSON.parse(opts.payload);
+          remoteData = JSON.parse(Buffer.from(payload.content, "base64").toString("utf8"));
+          return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ content: { sha: "sha2" } }) };
+        }
+        throw new Error("Unexpected URL: " + url);
+      },
+    },
+  };
+  vm.runInNewContext(gsCode, sandbox);
+
+  // 1. Paridade de guestKey
+  assert.equal(sandbox.guestKey_("João Silva", "adult"), guestKey("João Silva", "adult"));
+
+  // 2. ?ping=1 não expõe repo privado
+  const ping = JSON.parse(sandbox.doGet({ parameter: { ping: "1" } }).text);
+  assert.equal(ping.ok, true);
+  assert.equal(ping.repo, undefined);
+  assert.equal(ping.guests, 2);
+
+  // 3. ?action=config continua retornando telefones dos pais (Opção A)
+  const cfg = JSON.parse(sandbox.doGet({ parameter: { action: "config" } }).text);
+  assert.equal(cfg.ok, true);
+  assert.equal(cfg.fatherPhone, "83999990001");
+
+  // 4. Permite limpar recado e voltar criança para pending
+  const postRes = JSON.parse(
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          id: "a1",
+          name: "João",
+          type: "adult",
+          status: "confirmed",
+          message: "",
+          children: [{ id: "c1", status: "pending" }],
+        }),
+      },
+    }).text
+  );
+  assert.equal(postRes.ok, true);
+  assert.equal(remoteData.guests[0].rsvpMessage, "");
+  assert.equal(remoteData.guests[1].status, "pending");
+
+  // 5. Modo somente links bloqueia busca por texto e unlisted-rsvp, mas libera busca por id
+  remoteData.meta.inviteMode = "links";
+  const blockedSearch = JSON.parse(sandbox.doGet({ parameter: { action: "lookup", q: "joa" } }).text);
+  assert.equal(blockedSearch.ok, false);
+  const allowedId = JSON.parse(sandbox.doGet({ parameter: { action: "lookup", id: "a1" } }).text);
+  assert.equal(allowedId.ok, true);
+  assert.equal(allowedId.guests.length, 1);
+
+  const blockedUnlisted = JSON.parse(
+    sandbox.doPost({
+      postData: { contents: JSON.stringify({ action: "unlisted-rsvp", name: "Pessoa Nova", startedAt: Date.now() - 5000 }) },
+    }).text
+  );
+  assert.equal(blockedUnlisted.ok, false);
+});
+
+test("assistente Buzz não confunde perguntas com comandos de alteração", async () => {
+  const buzzCode = fs.readFileSync(path.join(rootDir, "assets", "assistente.js"), "utf8");
+  const messages = [];
+  const makeEl = () => ({
+    hidden: false,
+    className: "",
+    textContent: "",
+    innerHTML: "",
+    value: "",
+    scrollTop: 0,
+    scrollHeight: 0,
+    style: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    setAttribute() {},
+    addEventListener(ev, fn) { this["on_" + ev] = fn; },
+    appendChild(child) {
+      if (child && child.className === "buzz-msg is-bot") {
+        messages.push(child._text || "");
+      }
+      if (child && child.className === "buzz-bubble") {
+        this._text = child.textContent;
+      }
+    },
+    focus() {},
+    remove() {},
+    scrollIntoView() {},
+    querySelector: () => null,
+  });
+
+  const els = {
+    "#buzzRoot": makeEl(),
+    "#buzzToggle": makeEl(),
+    "#buzzPanel": makeEl(),
+    "#buzzClose": makeEl(),
+    "#buzzClear": makeEl(),
+    "#buzzMessages": makeEl(),
+    "#buzzSuggestions": makeEl(),
+    "#buzzForm": makeEl(),
+    "#buzzInput": makeEl(),
+    "#buzzSend": makeEl(),
+  };
+
+  let setGuestCalled = 0;
+  let setBudgetCalled = 0;
+  let addGuestArgs = null;
+
+  const sandbox = {
+    console,
+    setTimeout: (fn) => { fn(); return 1; },
+    clearTimeout: () => {},
+    document: {
+      readyState: "complete",
+      getElementById: (id) => els["#" + id] || null,
+      querySelector: (sel) => els[sel] || null,
+      createElement: () => makeEl(),
+      addEventListener() {},
+    },
+    window: {
+      setTimeout: (fn) => { fn(); return 1; },
+      clearTimeout: () => {},
+      BenApp: {
+        snapshot: () => ({
+          meta: { name: "Ben", age: 5, date: "2027-01-09", time: "18:00", location: "Enjoy Kids", theme: "Toy Story", budget: 7000 },
+          guests: [
+            { id: "g1", name: "João", type: "adult", status: "pending", relation: "", guardians: [] },
+            { id: "g2", name: "Maria", type: "adult", status: "confirmed", relation: "", guardians: [] },
+          ],
+          items: [{ id: "i1", title: "Bolo", stage: "comida", status: "todo", cost: 450, paid: 0, subtasks: [] }],
+        }),
+        stats: () => ({
+          budget: { budget: 7000, previsto: 450, contratado: 0, pago: 0, aPagar: 0, saldo: 7000 },
+          guests: { total: 2, adults: 2, children: 0, confirmed: 1, pending: 1, declined: 0 },
+          checklist: { total: 1, done: 0, pct: 0, overdue: 0 },
+        }),
+        stages: () => [{ id: "comida", name: "Comida & Bolo", icon: "🎂" }],
+        findGuests: (q) => (q.toLowerCase().includes("jo") ? [{ guest: { id: "g1", name: "João", type: "adult", status: "pending" }, score: 100 }] : []),
+        findItems: (q) => (q.toLowerCase().includes("bolo") ? [{ item: { id: "i1", title: "Bolo", stage: "comida", status: "todo" }, score: 100 }] : []),
+        setGuestStatus: () => { setGuestCalled++; return { ok: true, guest: { name: "João" } }; },
+        setBudget: (val) => { setBudgetCalled = val; return { ok: true, budget: val }; },
+        addGuest: (payload) => { addGuestArgs = payload; return { ok: true, guest: payload }; },
+        revealGuest: () => {},
+        cloudStatus: () => ({ configured: false, phase: "idle", error: "", pending: false, lastSync: "" }),
+        canUndo: () => false,
+      },
+    },
+  };
+  vm.runInNewContext(buzzCode, sandbox);
+
+  const ask = async (q) => {
+    messages.length = 0;
+    els["#buzzInput"].value = q;
+    await els["#buzzForm"].on_submit({ preventDefault() {} });
+    return messages.join("\n");
+  };
+
+  const ageReply = await ask("O Ben vai fazer quantos anos?");
+  assert.match(ageReply, /5 anos/);
+  assert.equal(setGuestCalled, 0);
+
+  const whereReply = await ask("A festa vai ser onde?");
+  assert.match(whereReply, /Enjoy Kids/);
+  assert.equal(setGuestCalled, 0);
+
+  const pendingReply = await ask("Quem está aguardando resposta?");
+  assert.match(pendingReply, /João/);
+  assert.doesNotMatch(pendingReply, /Bolo/);
+
+  const budgetQuestion = await ask("Qual o saldo de orçamento em 2027?");
+  assert.match(budgetQuestion, /Saldo do orçamento/i);
+  assert.equal(setBudgetCalled, 0);
+
+  const budgetCmd = await ask("Definir orçamento da festa de 5 anos para 8000");
+  assert.match(budgetCmd, /8\.000,00/);
+
+  await ask("Adicionar criança Lia, filha de João, telefone 83999999999");
+  assert.equal(addGuestArgs.name, "Lia");
+  assert.equal(addGuestArgs.phone, "83999999999");
+  assert.deepEqual(Array.from(addGuestArgs.guardians), ["g1"]);
+});

@@ -12,6 +12,7 @@ var DEFAULTS = {
 };
 
 var STATUS_OK = ['confirmed', 'declined'];
+var CHILD_STATUS_OK = ['confirmed', 'declined', 'pending'];
 var MAX_UNLISTED_GUESTS = 60;
 
 function props_() {
@@ -289,6 +290,9 @@ function createUnlistedGuest_(body) {
     if (!data || typeof data !== 'object' || !Array.isArray(data.guests)) {
       throw new Error('O ' + cfg.path + ' não tem uma lista de convidados.');
     }
+    if (data.meta && data.meta.inviteMode === 'links') {
+      throw new Error('Novos cadastros estão desativados. Use o link individual enviado pelos anfitriões.');
+    }
 
     var unlistedCount = data.guests.filter(function (guest) {
       return guest && guest.unlisted === true;
@@ -354,6 +358,9 @@ function lookupGuests_(data, params) {
     var direct = findGuest_(guests, id, '', 'adult');
     if (direct) matches.push(direct);
   } else {
+    if (data && data.meta && data.meta.inviteMode === 'links') {
+      throw new Error('A busca pública está desativada. Use o link individual enviado pelos anfitriões.');
+    }
     if (query.length < 3) throw new Error('Digite pelo menos 3 letras para pesquisar.');
     matches = guests
       .filter(function (guest) {
@@ -407,7 +414,8 @@ function updateGuest_(body) {
   var id = body.id ? String(body.id).slice(0, 40) : '';
   var name = body.name ? String(body.name).slice(0, 80) : '';
   var type = body.type === 'adult' ? 'adult' : 'child';
-  var message = body.message ? String(body.message).slice(0, 280) : '';
+  var hasMessage = Object.prototype.hasOwnProperty.call(body, 'message');
+  var message = hasMessage && body.message != null ? String(body.message).trim().slice(0, 280) : '';
 
   // Crianças vinculadas ao adulto (o convite envia só as que mudaram).
   var childUpdates = [];
@@ -416,7 +424,7 @@ function updateGuest_(body) {
       if (!item || typeof item !== 'object') return;
       var childId = item.id ? String(item.id).slice(0, 40) : '';
       var childStatus = String(item.status || '').trim();
-      if (!childId || STATUS_OK.indexOf(childStatus) === -1) return;
+      if (!childId || CHILD_STATUS_OK.indexOf(childStatus) === -1) return;
       childUpdates.push({ id: childId, status: childStatus });
     });
   }
@@ -442,7 +450,8 @@ function updateGuest_(body) {
     guest.id = guest.id || guestKey_(guest.name, guest.type);
     guest.status = status;
     guest.rsvpAt = now;
-    guest.rsvpMessage = message || guest.rsvpMessage || '';
+    if (hasMessage) guest.rsvpMessage = message;
+    else guest.rsvpMessage = guest.rsvpMessage || '';
     guest.rsvpSource = 'guest';
     data.updatedAt = now;
 
@@ -531,11 +540,10 @@ function doGet(e) {
       return json_({
         ok: true,
         service: 'rsvp-ben',
-        repo: cfg.owner + '/' + cfg.repo,
         branch: cfg.branch,
         path: cfg.path,
         guests: count,
-        features: { lookup: true, unlistedRsvp: true },
+        features: { lookup: true, unlistedRsvp: true, childPendingReset: true },
       });
     } catch (err) {
       return json_({ ok: false, error: String(err.message || err) });

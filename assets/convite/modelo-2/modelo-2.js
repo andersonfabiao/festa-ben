@@ -92,11 +92,15 @@
     startButton.addEventListener("click", glowArmor);
   }
 
+  const shared = window.BenShared || {};
   const fallback = {
     date: "2027-01-09",
     time: "18:00",
-    giftSuggestions: ["Visto: 6 anos", "Calço: 27"],
-    invite: { giftLoveValue: "Tudo do universo Toy Story\nUniverso do Harry Potter\nBloquinhos de montar" },
+    giftSuggestions: Array.isArray(shared.DEFAULT_GIFTS) ? shared.DEFAULT_GIFTS : ["Visto: 6 anos", "Calço: 27"],
+    invite: {
+      giftLoveValue: (shared.INVITE_COPY_DEFAULTS && shared.INVITE_COPY_DEFAULTS.giftLoveValue) ||
+        "Tudo do universo Toy Story\nUniverso do Harry Potter\nBloquinhos de montar",
+    },
   };
 
   const setText = (id, value) => {

@@ -175,7 +175,7 @@
     const [year, month, day] = iso.split("-").map(Number);
     const [hour, minute] = String(time || "00:00").split(":").map(Number);
     const target = new Date(year, month - 1, day, hour || 0, minute || 0, 0, 0);
-    return Math.ceil((target.getTime() - Date.now()) / 86400000);
+    return Math.floor((target.getTime() - Date.now()) / 86400000);
   }
 
   /* ---------- Interface ---------- */
@@ -528,18 +528,18 @@
       .replace(/^\s*(?:convidado|convidada|adulto|adulta|crian[cç]a|menino|menina|pessoa)\s+/i, "")
       .trim();
 
-    let guardianName = "";
-    const guardianMatch = rest.match(/[,\s]+(?:filh[oa]\s+d[eoa]|respons[aá]vel\s+por)\s+(.+)$/i);
-    if (guardianMatch) {
-      guardianName = guardianMatch[1].replace(/[.,;!?]+$/g, "").trim();
-      rest = rest.slice(0, guardianMatch.index).trim();
-    }
-
     let phone = "";
     const phoneMatch = rest.match(/[,\s]+(?:com\s+)?(?:telefone|whatsapp|celular)\s*:?\s*([\d\s()+-]{8,})$/i);
     if (phoneMatch) {
       phone = phoneMatch[1].trim();
       rest = rest.slice(0, phoneMatch.index).trim();
+    }
+
+    let guardianName = "";
+    const guardianMatch = rest.match(/[,\s]+filh[oa]\s+d[eoa]\s+(.+)$/i);
+    if (guardianMatch) {
+      guardianName = guardianMatch[1].replace(/[.,;!?]+$/g, "").trim();
+      rest = rest.slice(0, guardianMatch.index).trim();
     }
 
     const suffixType = rest.match(/[,\s]+como\s+(adulto|adulta|crian[cç]a|menino|menina)\s*$/i);
@@ -615,24 +615,38 @@
   }
 
   function parseGuestStatus(raw) {
-    let match = String(raw || "").match(
+    const rawStr = String(raw || "").trim();
+    if (/\?$/.test(rawStr)) return null;
+
+    let match = rawStr.match(
       /^\s*(?:marcar|definir|colocar|atualizar|mudar)\s+(?:a\s+presen[cç]a\s+d[eo]\s+|o\s+|a\s+)?(.+?)\s+como\s+(.+)$/i
     );
     if (match) {
       const status = guestStatusFrom(match[2]);
-      if (status) return { query: match[1].trim(), status };
+      if (status) {
+        const query = match[1].trim();
+        if (/^(?:item|tarefa|subitem)\b/i.test(query)) return null;
+        // Se status for ambíguo ("pendente") e o termo casar só com item do checklist, delega para parseItemStatus.
+        if (status === "pending" && api.findGuests(query).length === 0 && api.findItems(query).length > 0) {
+          return null;
+        }
+        return { query, status };
+      }
       return null;
     }
 
-    match = String(raw || "").match(
+    match = rawStr.match(
       /^\s*(?:confirmar|confirmo)\s+(?:a\s+presen[cç]a\s+d[eo]\s+|o\s+|a\s+)?(.+)$/i
     );
     if (match && !/^(sim|isso|confirmar|confirmado)\b/i.test(match[1])) {
       return { query: match[1].replace(/[.,;!?]+$/g, "").trim(), status: "confirmed" };
     }
 
-    match = String(raw || "").match(/^\s*(.+?)\s+(confirmou|vai|n[aã]o\s+vai|recusou)\b/i);
-    if (match && !/^(quem|qual|quais|quantos|quantas|onde|quando|como|o que|alguem)\b/i.test(match[1].trim())) {
+    match = rawStr.match(/^\s*(.+?)\s+(confirmou|vai|n[aã]o\s+vai|recusou)(?:\s+(?:a\s+festa|na\s+festa|ao\s+anivers[aá]rio|tamb[eé]m))?\s*[.!]?\s*$/i);
+    if (
+      match &&
+      !/^(quem|qual|quais|quantos|quantas|onde|quando|como|o que|alguem|a festa|o aniversario|o ben|ben)\b/i.test(norm(match[1]))
+    ) {
       return { query: match[1].trim(), status: guestStatusFrom(match[2]) };
     }
     return null;
@@ -664,10 +678,14 @@
     if (match) return { query: match[1].trim(), status: "todo" };
 
     match = String(raw || "").match(
-      /^\s*(?:marcar|definir|colocar|atualizar|mudar)\s+(?:o\s+|a\s+)?(?:item\s+|tarefa\s+)?(.+?)\s+como\s+(em andamento|andamento|contratado|contratada)\s*$/i
+      /^\s*(?:marcar|definir|colocar|atualizar|mudar)\s+(?:o\s+|a\s+)?(?:item\s+|tarefa\s+)?(.+?)\s+como\s+(em andamento|andamento|contratado|contratada|pendente|a fazer)\s*$/i
     );
     if (match) {
-      return { query: match[1].trim(), status: /contrat/i.test(match[2]) ? "contracted" : "doing" };
+      const target = norm(match[2]);
+      return {
+        query: match[1].trim(),
+        status: /contrat/.test(target) ? "contracted" : /pendente|a fazer/.test(target) ? "todo" : "doing",
+      };
     }
 
     match = String(raw || "").match(
@@ -698,7 +716,10 @@
   }
 
   function parseMoneyText(raw) {
-    const match = String(raw || "").match(/(\d[\d.,]*)\s*(mil|k)?/i);
+    const str = String(raw || "");
+    const targeted = str.match(/(?:para|em|r\$)\s*(?:r\$\s*)?(\d[\d.,]*)\s*(mil|k)?/i);
+    const matches = targeted ? [targeted] : Array.from(str.matchAll(/(\d[\d.,]*)\s*(mil|k)?/gi));
+    const match = matches.length ? matches[matches.length - 1] : null;
     if (!match) return null;
     let value = match[1];
     if (/^\d{1,3}(\.\d{3})+$/.test(value)) value = value.replace(/\./g, "");
@@ -710,13 +731,15 @@
   }
 
   function parseBudgetSet(raw) {
-    const text = norm(raw);
+    const rawStr = String(raw || "").trim();
+    if (/\?$/.test(rawStr)) return null;
+    const text = norm(rawStr);
     if (!/\b(orcamento|total)\b/.test(text)) return null;
-    if (!/^(definir|mudar|alterar|ajustar|colocar|atualizar|trocar|aumentar|diminuir)|orcamento\b/.test(text)) {
+    if (/^(qual|quanto|quantos|como|mostrar|ver|saldo)\b/.test(text)) return null;
+    if (!/\b(definir|mudar|alterar|ajustar|colocar|atualizar|trocar|aumentar|diminuir)\b/.test(text)) {
       return null;
     }
-    if (!/\b(para|de|em)\b/.test(text) && !/^definir|^mudar|^alterar|^ajustar|^colocar/.test(text)) return null;
-    return parseMoneyText(raw);
+    return parseMoneyText(rawStr);
   }
 
   function isGreeting(text) {
@@ -730,22 +753,26 @@
   }
 
   function isAddGuest(text) {
-    if (/\b(item|tarefa|subitem|checklist|orcamento|nuvem|convite)\b/.test(text)) return false;
+    if (/\b(item|tarefa|subitem|checklist|orcamento|nuvem|convite|etapa)\b/.test(text)) return false;
     if (
       /^(adicionar|incluir|cadastrar|colocar)\b/.test(text) &&
       /\b(convidado|convidada|adulto|adulta|crianca|menino|menina|pessoa)\b/.test(text)
     ) {
       return true;
     }
+    if (/\b(na|no|em)\s+/.test(text) && findStage(text)) return false;
     return /^(adicionar|incluir|cadastrar)\b/.test(text);
   }
 
   function isAddItem(text) {
-    return (
+    if (/\bsubitem\b/.test(text)) return false;
+    if (
       /^(adicionar|incluir|criar|colocar)\b/.test(text) &&
-      /\b(item|tarefa)\b/.test(text) &&
-      !/\bsubitem\b/.test(text)
-    );
+      /\b(item|tarefa)\b/.test(text)
+    ) {
+      return true;
+    }
+    return /^(adicionar|incluir|criar|colocar)\b/.test(text) && (/\betapa\b/.test(text) || (/\b(na|no|em)\s+/.test(text) && !!findStage(text)));
   }
 
   function isAddSubtask(text) {
@@ -991,10 +1018,15 @@
       return;
     }
     bot("Enviando a versão atual para a nuvem…");
-    await api.saveCloud();
+    const res = await api.saveCloud();
     const status = api.cloudStatus();
-    if (status.phase === "error") bot("Não consegui salvar: " + (status.error || "erro"));
-    else bot("Versão atual salva na nuvem. Em outro aparelho, use “Carregar da nuvem” para receber.");
+    if (res && res.queued) {
+      bot("Já há um envio em andamento; coloquei essa atualização na fila de sincronização.");
+    } else if ((res && res.ok === false) || status.phase === "error") {
+      bot("Não consegui salvar: " + ((res && res.error) || status.error || "erro"));
+    } else {
+      bot("Versão atual salva na nuvem. Em outro aparelho, use “Carregar da nuvem” para receber.");
+    }
   }
 
   function cloudPull() {
@@ -1006,10 +1038,15 @@
       "Baixar a versão da nuvem?\n\nOs itens e convidados deste dispositivo serão substituídos pelo que está no GitHub.",
       async () => {
         bot("Baixando a versão da nuvem…");
-        await api.pullCloud();
+        const res = await api.pullCloud({ silent: true });
         const status = api.cloudStatus();
-        if (status.phase === "error") bot("Não consegui baixar: " + (status.error || "erro"));
-        else bot("Dados carregados da nuvem.");
+        if (res && res.cancelled) {
+          bot("Carregamento cancelado.");
+        } else if ((res && res.ok === false) || status.phase === "error") {
+          bot("Não consegui baixar: " + ((res && res.error) || status.error || "erro"));
+        } else {
+          bot("Dados carregados da nuvem.");
+        }
       }
     );
   }
@@ -1082,7 +1119,7 @@
       }
       if (status.phase === "error") lines.push("Último erro: " + (status.error || "desconhecido"));
       else if (status.phase === "saving" || status.phase === "syncing") lines.push("Uma sincronização está em andamento.");
-      if (status.pending) lines.push("Há uma configuração aguardando confirmação.");
+      if (status.pending) lines.push("Há alterações locais aguardando envio para a nuvem.");
       bot(lines.join("\n"));
       return;
     }
@@ -1470,6 +1507,18 @@
       return;
     }
 
+    if (/\b(quem (ainda )?(falta|nao confirmou)|aguardando resposta|pendentes de resposta|convidados pendentes|nao confirmaram)\b/.test(text)) {
+      const pending = api
+        .snapshot()
+        .guests.filter((guest) => !isHost(guest) && guest.status === "pending");
+      bot(
+        pending.length
+          ? "Ainda não confirmaram (" + pending.length + "):\n" + listLines(pending.map(guestLine), 20)
+          : "Todo mundo já respondeu. 🎉"
+      );
+      return;
+    }
+
     if (/\b(o que falta|pendentes|a fazer|aguardando|o que tem para fazer|proximos|proximas|atrasados|vencidos)\b/.test(text)) {
       const snapshot = api.snapshot();
       if (/\batrasados|vencidos\b/.test(text)) {
@@ -1566,18 +1615,6 @@
           plural(stats.total, "convidado", "convidados") +
           "." +
           (guests.length ? "\n" + listLines(guests.map(guestLine), 20) : "")
-      );
-      return;
-    }
-
-    if (/\b(quem (ainda )?(falta|nao confirmou)|aguardando resposta|pendentes de resposta|nao confirmaram)\b/.test(text)) {
-      const pending = api
-        .snapshot()
-        .guests.filter((guest) => !isHost(guest) && guest.status === "pending");
-      bot(
-        pending.length
-          ? "Ainda não confirmaram (" + pending.length + "):\n" + listLines(pending.map(guestLine), 20)
-          : "Todo mundo já respondeu. 🎉"
       );
       return;
     }

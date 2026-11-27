@@ -1,6 +1,6 @@
 (async () => {
   if (window.__benInviteVersionCheck && await window.__benInviteVersionCheck) return;
-  const inviteRelease = "20261126p1";
+  const inviteRelease = "20261126p2";
   const experience = document.querySelector("#experience");
   const buzzPrelude = document.querySelector("#buzzPrelude");
   const buzzPreludeVideo = document.querySelector("#buzzPreludeVideo");
@@ -24,16 +24,23 @@
   // e preserva o link de retorno ao convite animado.
   try {
     const inviteKey = new URLSearchParams(window.location.search).get("convite");
-    if (inviteKey && confirmButton) {
-      const returnTarget = "convite-animado.html?convite=" + encodeURIComponent(inviteKey);
-      confirmButton.href =
-        "convite.html?music=1&v=" + encodeURIComponent(inviteRelease) +
-        "&convite=" + encodeURIComponent(inviteKey) +
-        "&voltar=" + encodeURIComponent(returnTarget);
+    if (confirmButton) {
+      if (inviteKey) {
+        const returnTarget = "convite-animado.html?convite=" + encodeURIComponent(inviteKey);
+        confirmButton.href =
+          "convite.html?music=1&v=" + encodeURIComponent(inviteRelease) +
+          "&convite=" + encodeURIComponent(inviteKey) +
+          "&voltar=" + encodeURIComponent(returnTarget);
+      } else {
+        confirmButton.href =
+          "convite.html?music=1&v=" + encodeURIComponent(inviteRelease) +
+          "&voltar=convite-animado.html";
+      }
     }
   } catch (e) {
     /* ignora */
   }
+  if (audio) audio.loop = true;
   let timers = [];
   let soundEnabled = true;
   let navigatingToRsvp = false;
@@ -62,9 +69,20 @@
   let themeGain = null;
   let voiceGain = null;
 
+  let buzzLoadTimer = 0;
+  let buzzPlayTimer = 0;
+
+  const clearBuzzTimers = () => {
+    window.clearTimeout(buzzLoadTimer);
+    window.clearTimeout(buzzPlayTimer);
+    buzzLoadTimer = 0;
+    buzzPlayTimer = 0;
+  };
+
   const finishPrelude = () => {
     if (preludeFinishing || experience.classList.contains("is-prelude-complete")) return;
     preludeFinishing = true;
+    clearBuzzTimers();
     experience.classList.remove("is-buzz-playing");
     if (buzzPreludeVideo) buzzPreludeVideo.pause();
     if (reduceMotion.matches) {
@@ -118,6 +136,16 @@
     finishPrelude();
   } else if (buzzPreludeVideo) {
     buzzPreludeVideo.addEventListener("ended", finishPrelude, { once: true });
+    buzzPreludeVideo.addEventListener("playing", () => {
+      window.clearTimeout(buzzLoadTimer);
+      buzzLoadTimer = 0;
+      if (!buzzPlayTimer) {
+        const ceiling = Number.isFinite(buzzPreludeVideo.duration) && buzzPreludeVideo.duration > 0
+          ? Math.round((buzzPreludeVideo.duration + 6) * 1000)
+          : 22000;
+        buzzPlayTimer = window.setTimeout(finishPrelude, ceiling);
+      }
+    }, { once: true });
     buzzPreludeVideo.muted = false;
     buzzPreludeVideo.volume = buzzVolume;
     const startBuzz = async () => {
@@ -126,6 +154,8 @@
       rewindBuzz();
       experience.classList.add("is-buzz-playing");
       updateBuzzSoundControl();
+      // Fallback caso o vídeo trave antes mesmo de começar a reproduzir no 4G.
+      buzzLoadTimer = window.setTimeout(finishPrelude, 12000);
       try {
         await buzzPreludeVideo.play();
       } catch {
@@ -143,7 +173,6 @@
           buzzPreludeVideo.play().catch(finishPrelude);
         }
       }
-      window.setTimeout(finishPrelude, 16000);
     };
     if (buzzPreludeVideo.readyState >= 1) startBuzz();
     else buzzPreludeVideo.addEventListener("loadedmetadata", startBuzz, { once: true });

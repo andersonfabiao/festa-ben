@@ -38,7 +38,10 @@
     declined: { label: "Não vai", color: "#b03a33", bg: "#ffe9e7" },
   };
 
-  const PARTY_LOCATION = "Enjoy Kids, Liv Mall Shopping — Av. Gov. Flávio Ribeiro Coutinho, 500 - Jardim Oceania, João Pessoa - PB, 58037-005";
+  const shared = window.BenShared || {};
+  const core = window.BenCore || {};
+  const PARTY_LOCATION = shared.PARTY_LOCATION || "Enjoy Kids, Liv Mall Shopping — Av. Gov. Flávio Ribeiro Coutinho, 500 - Jardim Oceania, João Pessoa - PB, 58037-005";
+  const ALLOWED_UNITS = shared.ALLOWED_UNITS || ["un.", "pacote", "caixa", "cento", "pessoa", "kg", "litro"];
   const LEGACY_RSVP_URL = "https://script.google.com/macros/s/AKfycbwAlOwqZ9z6TxtMI0XSdKg0Y4YLml9tZxptpYoGkTu3vLloHOBrQtehW-WL3qcCrPeX/exec";
   const CURRENT_RSVP_URL = "https://script.google.com/macros/s/AKfycbw3NwS0-EGoW-qc3NgewX0P1d-iEWGReQN9bOhCrampwYTRN8eh8Kkj6ZrxyHDFzRtd/exec";
 
@@ -57,14 +60,17 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-  const esc = (value) =>
-    String(value == null ? "" : value).replace(/[&<>"']/g, (c) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    }[c]));
+  const esc = shared.esc;
+  const parseMoney = shared.parseMoney;
+  const parseQuantity = shared.parseQuantity;
+  const norm = shared.norm;
+  const safeUrl = shared.safeUrl;
+  const displayGuestName = shared.displayGuestName;
+  const isHostGuest = core.isHostGuest;
+  const countableGuests = core.countableGuests;
+  const parseCsvRows = core.parseCsvRows;
+  const csvKey = core.csvKey;
+  const csvObjects = core.csvObjects;
 
   const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
   const money = (n) => brl.format(Number(n) || 0);
@@ -84,16 +90,6 @@
     (window.crypto && crypto.randomUUID)
       ? crypto.randomUUID()
       : "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 9);
-
-  function parseMoney(value) {
-    if (typeof value === "number") return Number.isFinite(value) ? Math.max(0, value) : 0;
-    if (value == null) return 0;
-    let s = String(value).trim().replace(/[R$\s]/g, "");
-    if (!s) return 0;
-    if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
-    const n = parseFloat(s);
-    return Number.isFinite(n) ? Math.max(0, Math.round(n * 100) / 100) : 0;
-  }
 
   function fmtDate(iso) {
     if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
@@ -119,19 +115,6 @@
     const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
     dt.setUTCDate(dt.getUTCDate() - days);
     return dt.toISOString().slice(0, 10);
-  }
-
-  function norm(value) {
-    return String(value || "")
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .trim();
-  }
-
-  function safeUrl(url) {
-    const u = String(url || "").trim();
-    return /^https?:\/\//i.test(u) ? u : "";
   }
 
   function timeAgo(iso) {
@@ -407,37 +390,7 @@
     ];
   }
 
-  const INVITE_COPY_DEFAULTS = {
-    openingEyebrow: "Uma mensagem especial chegou para você",
-    openingTitle: "Prepare-se para uma",
-    openingHighlight: "grande aventura!",
-    startLabel: "Abrir convite",
-    openingSoundHint: "Ative o som para entrar na brincadeira",
-    buzzSoundHint: "Toque para ativar o som e entrar na brincadeira!",
-    missionText: "Você foi escolhido para esta missão!",
-    message: "Venha brincar, sorrir e viver uma aventura inesquecível com a gente.",
-    calendarHint: "adicionar à agenda",
-    timeLabel: "Hora da missão",
-    mapHint: "abrir mapa ↗",
-    giftTitle: "Diquinha de presente",
-    giftLoveLabel: "Gosto de",
-    giftLoveValue: "Tudo do universo Toy Story\nUniverso do Harry Potter\nBloquinhos de montar",
-    deadlinePrefix: "Confirme sua presença até",
-    deadlineSuffix: "💫",
-    confirmLabel: "Confirmar presença",
-    confirmNote: "Clique no botão para encontrar seu nome e responder.",
-    voiceCueTitle: "Um recado do Ben",
-    voiceCueHint: "Escute só um pouquinho…",
-    voiceCueTapHint: "Toque para ouvir o Ben",
-    rsvpEyebrow: "Confirmação de presença",
-    rsvpSubtitle: "Que bom ter você por aqui. Encontre seu nome para responder.",
-    rsvpPickerSubtitle: "Encontre seu nome para confirmar a presença.",
-    rsvpGreeting: "Confirme sua presença.",
-    rsvpLinksMessage: "Abra o link pessoal que você recebeu.",
-    rsvpTitle: "Vamos confirmar?",
-    rsvpIntro: "Sua resposta ajuda a gente a preparar tudo com carinho.",
-    rsvpDeadlinePrefix: "Prazo para confirmar:",
-  };
+  const INVITE_COPY_DEFAULTS = Object.assign({}, shared.INVITE_COPY_DEFAULTS || {});
 
   const INVITE_FIELD_IDS = {
     openingEyebrow: "invOpeningEyebrow",
@@ -476,7 +429,7 @@
   }
 
   function defaultGiftSuggestions() {
-    return ["Visto: 6 anos", "Calço: 27"];
+    return (shared.DEFAULT_GIFTS || ["Visto: 6 anos", "Calço: 27"]).slice();
   }
 
   function defaultMeta() {
@@ -762,7 +715,13 @@
 
   /* ---------- Estado ---------- */
 
-  const hadLocal = !!localStorage.getItem(STORAGE_KEY);
+  const hadLocal = (() => {
+    try {
+      return !!localStorage.getItem(STORAGE_KEY);
+    } catch (e) {
+      return false;
+    }
+  })();
   let state = normalizeState(loadLocal()) || emptyState();
   let cloud = loadCloudCfg();
   let collapsed = new Set(loadCollapsed());
@@ -771,6 +730,7 @@
   let cloudError = "";
   let autoTimer = null;
   let savingCloud = false;
+  let pullingCloud = false;
   let cloudQueued = false;
   let toastTimer = null;
   let activeView = "checklist";
@@ -879,15 +839,19 @@
       reason: String(reason || "alteração importante").slice(0, 80),
       state: JSON.parse(JSON.stringify(state)),
     };
-    try {
-      const backups = [entry, ...loadAutomaticBackups()].slice(0, 5);
-      localStorage.setItem(BACKUP_KEY, JSON.stringify(backups));
-      renderBackupState();
-      return entry;
-    } catch (e) {
-      console.warn("Não foi possível criar a cópia automática.", e);
-      return null;
+    const candidates = [entry, ...loadAutomaticBackups()].slice(0, 5);
+    for (let keep = candidates.length; keep >= 1; keep--) {
+      try {
+        localStorage.setItem(BACKUP_KEY, JSON.stringify(candidates.slice(0, keep)));
+        renderBackupState();
+        return entry;
+      } catch (e) {
+        if (keep === 1) {
+          console.warn("Não foi possível criar a cópia automática.", e);
+        }
+      }
     }
+    return null;
   }
 
   function renderBackupState(message) {
@@ -1005,7 +969,11 @@
     const backups = loadAutomaticBackups();
     if (!backups.length) return;
     if (!window.confirm("Apagar todas as cópias automáticas deste dispositivo?\n\nO checklist atual e a versão da nuvem não serão alterados.")) return;
-    localStorage.removeItem(BACKUP_KEY);
+    try {
+      localStorage.removeItem(BACKUP_KEY);
+    } catch (e) {
+      console.warn("Não foi possível limpar as cópias automáticas.", e);
+    }
     renderBackupHistory();
     renderBackupState("Cópias automáticas removidas. O checklist atual foi preservado.");
     toast("Histórico de cópias limpo.", "ok");
@@ -1515,12 +1483,12 @@
             (!isCollapsed) + '">' +
             '<span class="stage-icon" style="background:' + stage.color + '22;color:' + stage.color + '">' +
               stage.icon + "</span>" +
-            '<span class="stage-title"><h2>' + esc(stage.name) + "</h2>" +
+            '<span class="stage-title"><span class="stage-title-text" role="heading" aria-level="2">' + esc(stage.name) + "</span>" +
               '<span class="stage-sub">' + (total
                 ? done + "/" + total + " concluídos · " + (total - done) + " pendentes" +
                   (subtotal ? ' · <span class="money">' + money(subtotal) + "</span>" : "")
                 : "Sem itens · abra para adicionar") + "</span></span>" +
-            '<span class="stage-progress"><div style="width:' + pct + "%;background:" + stage.color + '"></div></span>' +
+            '<span class="stage-progress"><span class="stage-progress-fill" style="width:' + pct + "%;background:" + stage.color + '"></span></span>' +
             '<span class="stage-chevron">⌄</span>' +
           "</button>" +
           '<div class="stage-body"><div class="stage-add-row"><button class="btn btn-ghost btn-sm" type="button" data-add-stage="' + stage.id + '">＋ Adicionar em ' + esc(stage.name) + "</button></div>" +
@@ -1615,6 +1583,7 @@
 
     const s = summary();
     const meta = state.meta;
+    const pdfMoney = (v) => (valuesHidden ? "••••" : money(v));
     const guests = countableGuests(state.guests).slice();
     const adultGuests = guests
       .filter((g) => g.type === "adult")
@@ -1629,7 +1598,7 @@
     const guestRows = (list) => list.length
       ? list.map((g) => {
           const linked = g.type === "child"
-            ? guests.filter((a) => a.type === "adult" && g.guardians.includes(a.id)).map((a) => a.name)
+            ? state.guests.filter((a) => a.type === "adult" && g.guardians.includes(a.id)).map((a) => displayGuestName(a))
             : [];
           const detail = linked.length ? '<small>Responsável: ' + esc(linked.join(", ")) + "</small>" : "";
           return '<tr><td>' + esc(g.name) + detail + '</td><td>' + esc((GUEST_STATUS[g.status] || GUEST_STATUS.pending).label) + "</td></tr>";
@@ -1647,8 +1616,8 @@
             ? '<small>' + item.subtasks.map((subtask) => (subtask.done ? "✓ " : "□ ") + esc(subtask.title)).join("<br>") + "</small>"
             : "";
           return '<tr><td>' + esc(item.title) + subtasks + '</td><td>' + esc(stage.name) +
-            '</td><td>' + esc(status.label) + '</td><td>' + esc(String(quantity).replace(".", ",") + " " + (item.unit || "un.")) + '</td><td>' + money(unitPrice) + '</td><td>' + money(item.cost) +
-            '</td><td>' + money(item.paid) + '</td><td>' + due + '</td></tr>';
+            '</td><td>' + esc(status.label) + '</td><td>' + esc(String(quantity).replace(".", ",") + " " + (item.unit || "un.")) + '</td><td>' + pdfMoney(unitPrice) + '</td><td>' + pdfMoney(item.cost) +
+            '</td><td>' + pdfMoney(item.paid) + '</td><td>' + due + '</td></tr>';
         }).join("")
       : '<tr><td colspan="8">Nenhum item no checklist.</td></tr>';
 
@@ -1658,7 +1627,7 @@
       const paid = stageItems.reduce((sum, item) => sum + num(item.paid), 0);
       return { stage, planned, paid };
     }).filter((row) => row.planned || row.paid)
-      .map((row) => '<tr><td>' + esc(row.stage.name) + '</td><td>' + money(row.planned) + '</td><td>' + money(row.paid) + '</td></tr>')
+      .map((row) => '<tr><td>' + esc(row.stage.name) + '</td><td>' + pdfMoney(row.planned) + '</td><td>' + pdfMoney(row.paid) + '</td></tr>')
       .join("") || '<tr><td colspan="3">Ainda não há valores lançados.</td></tr>';
 
     const confirmed = guests.filter((g) => g.status === "confirmed").length;
@@ -1680,10 +1649,10 @@
       '<br><strong>Local:</strong> ' + esc(meta.location || "A definir") +
       (map ? '<br><strong>Mapa:</strong> ' + esc(map) : "") +
       '<br><strong>Tema:</strong> ' + esc(meta.theme) + '</section>' +
-      '<section class="summary"><strong>Resumo financeiro</strong><div class="metrics">' +
-      '<div class="metric">Orçamento<b>' + money(s.budget) + '</b></div><div class="metric">Previsto<b>' + money(s.previsto) +
-      '</b></div><div class="metric">Contratado<b>' + money(s.contratado) + '</b></div><div class="metric">Pago<b>' + money(s.pago) +
-      '</b></div><div class="metric">A pagar<b>' + money(s.aPagar) + '</b></div><div class="metric">Saldo<b>' + money(s.saldo) + '</b></div></div></section>' +
+      '<section class="summary"><strong>Resumo financeiro' + (valuesHidden ? ' (valores ocultos)' : '') + '</strong><div class="metrics">' +
+      '<div class="metric">Orçamento<b>' + pdfMoney(s.budget) + '</b></div><div class="metric">Previsto<b>' + pdfMoney(s.previsto) +
+      '</b></div><div class="metric">Contratado<b>' + pdfMoney(s.contratado) + '</b></div><div class="metric">Pago<b>' + pdfMoney(s.pago) +
+      '</b></div><div class="metric">A pagar<b>' + pdfMoney(s.aPagar) + '</b></div><div class="metric">Saldo<b>' + pdfMoney(s.saldo) + '</b></div></div></section>' +
       '<h2>Gastos por etapa</h2><table><thead><tr><th>Etapa</th><th>Previsto</th><th>Pago</th></tr></thead><tbody>' + breakdownRows + '</tbody></table>' +
       '<h2>Checklist e orçamento</h2><table><thead><tr><th>Item</th><th>Etapa</th><th>Status</th><th>Qtd.</th><th>Unitário</th><th>Previsto</th><th>Pago</th><th>Vencimento</th></tr></thead><tbody>' + itemRows + '</tbody></table>' +
       '<h2>Convidados (' + guests.length + ')</h2><p class="muted">' + confirmed + ' confirmados · ' + pending + ' pendentes · ' + declined + ' não vão</p>' +
@@ -1707,6 +1676,7 @@
 
     const meta = state.meta;
     const s = summary();
+    const pdfMoney = (v) => (valuesHidden ? "••••" : money(v));
     const generatedAt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeStyle: "short" }).format(new Date());
     const stageSections = stageList().map((stage) => {
       const items = state.items.filter((item) => item.stage === stage.id).sort((a, b) => {
@@ -1729,16 +1699,16 @@
           item.supplierInstagram ? "Instagram: @" + item.supplierInstagram : "",
           item.orderNumber ? "Pedido/contrato: " + item.orderNumber : "",
           item.deliveryDate ? "Entrega: " + fmtDate(item.deliveryDate) : "",
-          num(item.shipping) ? "Frete: " + money(item.shipping) : "",
-          num(item.surcharge) ? "Acréscimo: " + money(item.surcharge) : "",
-          num(item.discount) ? "Desconto: " + money(item.discount) : "",
+          num(item.shipping) ? "Frete: " + pdfMoney(item.shipping) : "",
+          num(item.surcharge) ? "Acréscimo: " + pdfMoney(item.surcharge) : "",
+          num(item.discount) ? "Desconto: " + pdfMoney(item.discount) : "",
           Array.isArray(item.payments) && item.payments.length
             ? item.payments.filter((payment) => payment.paid).length + "/" + item.payments.length + " pagamentos quitados"
             : "",
           item.notes || "",
         ].filter(Boolean).join(" · ");
         const subtasks = Array.isArray(item.subtasks) && item.subtasks.length
-          ? '<ul class="subtasks">' + item.subtasks.map((subtask) => '<li>' + (subtask.done ? "☑" : "☐") + " " + esc(subtask.title) + (num(subtask.cost) ? " — " + esc(String(subtask.quantity || 1).replace(".", ",")) + " " + esc(subtask.unit || "un.") + " × " + money(subtask.unitPrice) + " = " + money(subtask.cost) : "") + "</li>").join("") + "</ul>"
+          ? '<ul class="subtasks">' + item.subtasks.map((subtask) => '<li>' + (subtask.done ? "☑" : "☐") + " " + esc(subtask.title) + (num(subtask.cost) ? " — " + esc(String(subtask.quantity || 1).replace(".", ",")) + " " + esc(subtask.unit || "un.") + " × " + pdfMoney(subtask.unitPrice) + " = " + pdfMoney(subtask.cost) : "") + "</li>").join("") + "</ul>"
           : "";
         return '<tr class="' + (item.status === "done" ? "done" : "") + '">' +
           '<td class="check">' + (item.status === "done" ? "✓" : "□") + '</td>' +
@@ -1746,11 +1716,11 @@
           '<td>' + esc(status.label) + '</td>' +
           '<td>' + esc(String(quantity).replace(".", ",") + " " + (item.unit || "un.")) + '</td>' +
           '<td>' + (item.due ? esc(fmtDate(item.due)) : "—") + '</td>' +
-          '<td class="num">' + (num(item.cost) ? money(item.cost) : "—") + '</td>' +
-          '<td class="num">' + (num(item.paid) ? money(item.paid) : "—") + '</td></tr>';
+          '<td class="num">' + (num(item.cost) ? pdfMoney(item.cost) : "—") + '</td>' +
+          '<td class="num">' + (num(item.paid) ? pdfMoney(item.paid) : "—") + '</td></tr>';
       }).join("");
       return '<section><div class="stage-head"><h2>' + stage.icon + " " + esc(stage.name) + '</h2><span>' +
-        items.filter((item) => item.status === "done").length + "/" + items.length + " concluídos · " + money(planned) + " previsto · " + money(paid) +
+        items.filter((item) => item.status === "done").length + "/" + items.length + " concluídos · " + pdfMoney(planned) + " previsto · " + pdfMoney(paid) +
         '</span></div><table><thead><tr><th></th><th>Item</th><th>Status</th><th>Qtd.</th><th>Prazo</th><th class="num">Previsto</th><th class="num">Pago</th></tr></thead><tbody>' + rows + "</tbody></table></section>";
     }).join("");
 
@@ -1763,7 +1733,7 @@
       '.note{margin-top:20px;color:#68788e;font-size:10px}.no-print{margin-top:20px;padding:10px;border-radius:8px;background:#eef6fd;color:#315a7e}' +
       '@media print{body{max-width:none;margin:0;padding:0}.no-print{display:none}section{break-inside:auto}.stage-head{break-after:avoid}thead{display:table-header-group}tr{break-inside:avoid}}@page{size:A4 landscape;margin:10mm}' +
       '</style></head><body><header><div><h1>Checklist da festa do ' + esc(meta.name) + '</h1><p>' + esc(longDate(meta.date)) + (meta.time ? " · " + esc(meta.time.replace(":", "h")) : "") + " · " + esc(meta.location || "Local a definir") +
-      '</p><p>Gerado em ' + esc(generatedAt) + '</p></div><div class="totals"><b>' + s.done + "/" + s.total + " concluídos</b><span>Previsto: " + money(s.previsto) + " · Pago: " + money(s.pago) +
+      '</p><p>Gerado em ' + esc(generatedAt) + '</p></div><div class="totals"><b>' + s.done + "/" + s.total + " concluídos</b><span>Previsto: " + pdfMoney(s.previsto) + " · Pago: " + pdfMoney(s.pago) +
       '</span></div></header>' + stageSections + '<p class="note">□ Use os quadrados para conferência manual durante a organização e no dia da festa.</p>' +
       '<p class="no-print">Na janela de impressão, escolha “Salvar como PDF” ou selecione sua impressora.</p>' +
       '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},250)})<\/script></body></html>';
@@ -1912,7 +1882,7 @@
         const committed = item.status === "contracted" || item.status === "done";
         const falta = committed ? Math.max(0, num(item.cost) - num(item.paid)) : 0;
         return (
-          '<tr data-edit="' + esc(item.id) + '" tabindex="0">' +
+          '<tr data-edit="' + esc(item.id) + '" tabindex="0" role="button" aria-label="Editar ' + esc(item.title) + '">' +
             '<td><span class="cell-title' + (item.status === "done" ? " done" : "") + '">' +
               esc(item.title) + "</span></td>" +
             '<td class="hide-sm"><span class="mini-stage" style="color:' + stage.color + '">' +
@@ -1944,26 +1914,10 @@
       .join("");
   }
 
-  function isHostGuest(guest) {
-    const relation = norm(guest && guest.relation);
-    return relation === "pai" || relation === "mae" || relation === "papai" || relation === "mamae";
-  }
-
-  function countableGuests(list) {
-    return (Array.isArray(list) ? list : []).filter((guest) => !isHostGuest(guest));
-  }
-
-  function displayGuestName(guest) {
-    const relation = String(guest.relation || "").trim();
-    const name = String(guest.name || "").trim();
-    if (relation && norm(name).startsWith(norm(relation) + " ")) return name;
-    return [relation, name].filter(Boolean).join(" ");
-  }
-
   function guestMatchesActiveFilter(g) {
     if (guestFilter === "parents" && !isHostGuest(g)) return false;
     if (guestFilter === "adult" && (g.type !== "adult" || isHostGuest(g))) return false;
-    if (guestFilter === "child" && g.type !== "child") return false;
+    if (guestFilter === "child" && (g.type !== "child" || isHostGuest(g))) return false;
     if (guestFilter === "sent" && (isHostGuest(g) || !phoneDigits(g.phone) || !g.inviteSentAt)) return false;
     if (guestFilter === "unsent" && (isHostGuest(g) || !phoneDigits(g.phone) || g.inviteSentAt)) return false;
     if (guestFilter === "no_phone" && (isHostGuest(g) || !guestNeedsPhone(g))) return false;
@@ -2222,7 +2176,7 @@
       all: allGuests.length,
       parents: allGuests.filter(isHostGuest).length,
       adult: allGuests.filter((g) => g.type === "adult" && !isHostGuest(g)).length,
-      child: allGuests.filter((g) => g.type === "child").length,
+      child: allGuests.filter((g) => g.type === "child" && !isHostGuest(g)).length,
       sent: guests.filter((g) => phoneDigits(g.phone) && g.inviteSentAt).length,
       unsent: guests.filter((g) => phoneDigits(g.phone) && !g.inviteSentAt).length,
       no_phone: guests.filter(guestNeedsPhone).length,
@@ -2297,7 +2251,7 @@
         id: "child",
         title: "Crianças",
         icon: "🧒",
-        items: visible.filter((g) => g.type === "child").sort(byName),
+        items: visible.filter((g) => g.type === "child" && !isHostGuest(g)).sort(byName),
       },
     ].filter((group) => group.items.length);
 
@@ -2448,85 +2402,33 @@
 
   /* ---------- GitHub ---------- */
 
-  function apiUrl() {
-    const path = (cloud.path || "data.json")
-      .split("/")
-      .filter(Boolean)
-      .map(encodeURIComponent)
-      .join("/");
-    return (
-      "https://api.github.com/repos/" +
-      encodeURIComponent(cloud.owner) +
-      "/" +
-      encodeURIComponent(cloud.repo) +
-      "/contents/" +
-      path
-    );
-  }
-
-  function repoApiUrl() {
-    return (
-      "https://api.github.com/repos/" +
-      encodeURIComponent(cloud.owner) +
-      "/" +
-      encodeURIComponent(cloud.repo)
-    );
-  }
-
   async function verifyPrivateRepo() {
-    const res = await fetch(repoApiUrl(), {
-      headers: {
-        Authorization: "Bearer " + cloud.token,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
-      cache: "no-store",
+    const data = await core.verifyRepoVisibility({
+      owner: cloud.owner,
+      repo: cloud.repo,
+      token: cloud.token,
+      expectPrivate: true,
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const error = new Error(data.message || "Não foi possível verificar o repositório.");
-      error.status = res.status;
-      throw error;
-    }
-    if (!data.private) {
-      throw new Error(
-        "Este repositório é público. Use um repositório privado separado para proteger convidados, telefones e orçamento."
-      );
-    }
     cloud.privateVerified = true;
     saveCloudCfg();
     return data;
   }
 
   async function gh(method, body) {
-    const headers = {
-      Authorization: "Bearer " + cloud.token,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-    };
-    if (body) headers["Content-Type"] = "application/json";
-
-    let url = apiUrl();
-    if (method === "GET") {
-      url += "?ref=" + encodeURIComponent(cloud.branch || "main");
-    }
-
-    const res = await fetch(url, {
+    return core.githubContentsRequest({
+      owner: cloud.owner,
+      repo: cloud.repo,
+      branch: cloud.branch || "main",
+      path: cloud.path || "data.json",
+      token: cloud.token,
       method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-      cache: "no-store",
+      body,
     });
+  }
 
-    if (res.status === 404) return { notFound: true };
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = new Error(data.message || "Erro " + res.status + " na API do GitHub");
-      err.status = res.status;
-      throw err;
-    }
-    return data;
+  function nonRsvpFingerprint(raw) {
+    const st = normalizeState(raw);
+    return st ? core.nonRsvpFingerprint(st) : "";
   }
 
   async function pullCloud(options) {
@@ -2536,7 +2438,12 @@
       openSettings();
       return;
     }
+    if (savingCloud || pullingCloud) {
+      if (!opts.silent) toast("Aguarde a sincronização atual terminar antes de carregar.", "warn");
+      return;
+    }
 
+    pullingCloud = true;
     setCloudPhase("syncing");
     try {
       await verifyPrivateRepo();
@@ -2550,6 +2457,7 @@
               "Se você já salvou de outro aparelho, cancele e confira se o token tem “Contents: Read and write” neste repositório."
           );
           if (send) {
+            pullingCloud = false;
             saveCloud({ fromSettings: opts.fromSettings });
             return;
           }
@@ -2584,14 +2492,18 @@
         if (!window.confirm(message)) {
           setCloudPhase("idle");
           toast("Carregamento cancelado. Os dados deste dispositivo foram preservados.", "warn");
-          return;
+          return { ok: false, cancelled: true };
         }
       }
 
+      clearTimeout(autoTimer);
+      autoTimer = null;
+      cloudQueued = false;
       createAutomaticBackup("antes de carregar dados da nuvem");
       state = next;
       addActivity("cloud", "Dados carregados da nuvem neste dispositivo");
       cloud.sha = data.sha;
+      cloud.lastNonRsvpHash = nonRsvpFingerprint(next);
       cloud.lastSync = nowISO();
       cloud.verified = true;
       cloud.pending = false;
@@ -2601,58 +2513,18 @@
       setCloudPhase("idle");
       renderAll();
       if (!opts.silent) toast("Dados carregados da nuvem ☁️", "ok");
+      return { ok: true };
     } catch (e) {
       setCloudPhase("error", e.message);
       if (!opts.silent) toast("Não foi possível baixar: " + e.message, "err");
+      return { ok: false, error: e.message };
+    } finally {
+      pullingCloud = false;
     }
   }
 
   function mergeRsvpsFrom(remote) {
-    if (!remote || !Array.isArray(remote.guests)) return 0;
-    let changed = 0;
-
-    // Exclusões feitas em qualquer aparelho viram tombstones no arquivo da nuvem.
-    // Elas impedem que um convidado removido volte ao atualizar as respostas.
-    const blocked = deletedGuestSet();
-    const remoteDeleted = Array.isArray(remote.deletedGuestIds) ? remote.deletedGuestIds : [];
-    remoteDeleted.forEach((rawId) => {
-      const id = String(rawId || "").trim();
-      if (!id) return;
-      if (!blocked.has(id)) {
-        blocked.add(id);
-        if (!Array.isArray(state.deletedGuestIds)) state.deletedGuestIds = [];
-        if (!state.deletedGuestIds.includes(id)) state.deletedGuestIds.push(id);
-        changed++;
-      }
-      const before = state.guests.length;
-      state.guests = state.guests.filter((guest) => guest.id !== id);
-      if (state.guests.length !== before) changed++;
-    });
-
-    const byId = new Map(remote.guests.map((g) => [g.id, g]));
-    state.guests.forEach((g) => {
-      if (blocked.has(g.id)) return;
-      const r = byId.get(g.id);
-      if (!r || !r.rsvpAt) return;
-      const localAt = Date.parse(g.rsvpAt || "") || 0;
-      const remoteAt = Date.parse(r.rsvpAt) || 0;
-      if (remoteAt <= localAt) return;
-      g.status = r.status;
-      g.rsvpAt = r.rsvpAt;
-      g.rsvpMessage = r.rsvpMessage || "";
-      g.rsvpSource = r.rsvpSource || "guest";
-      changed++;
-    });
-
-    const usedIds = new Set(state.guests.map((guest) => guest.id));
-    remote.guests.forEach((raw) => {
-      if (!raw || raw.unlisted !== true || usedIds.has(raw.id) || blocked.has(raw.id)) return;
-      const record = makeGuestRecord(raw, usedIds);
-      if (!record) return;
-      state.guests.push(record);
-      changed++;
-    });
-    return changed;
+    return core.mergeRsvpsIntoState(state, remote, { makeGuestRecord });
   }
 
   async function refreshGuestResponses(options) {
@@ -2665,10 +2537,11 @@
       }
       return;
     }
-    if (savingCloud) return;
+    if (savingCloud || pullingCloud) return;
 
     if (stateEl) stateEl.textContent = "Buscando respostas…";
     try {
+      await verifyPrivateRepo();
       const data = await gh("GET");
       if (data.notFound) {
         if (stateEl) stateEl.textContent = "";
@@ -2679,11 +2552,22 @@
       const remote = normalizeState(JSON.parse(b64decode(data.content)));
       if (!remote) throw new Error("formato inesperado");
 
+      const remoteFp = nonRsvpFingerprint(remote);
       const changed = mergeRsvpsFrom(remote);
-      if (changed) {
-        saveLocal();
-        renderGuests();
-        renderHero();
+      // Se na nuvem apenas RSVPs mudaram (sem edições estruturais de outro aparelho),
+      // avançamos cloud.sha para que o próximo salvamento não gere conflito falso.
+      const onlyRsvpRemote = Boolean(
+        cloud.sha && cloud.lastNonRsvpHash && remoteFp === cloud.lastNonRsvpHash
+      );
+      if (onlyRsvpRemote && data.sha) {
+        cloud.sha = data.sha;
+      }
+      if (changed || (onlyRsvpRemote && data.sha)) {
+        if (changed) {
+          saveLocal();
+          renderGuests();
+          renderHero();
+        }
         cloud.lastSync = nowISO();
         saveCloudCfg();
         renderCloudBar();
@@ -2710,91 +2594,103 @@
       openSettings();
       return;
     }
+    if (pullingCloud) {
+      cloudQueued = true;
+      return { ok: true, queued: true };
+    }
     if (savingCloud) {
       // Já existe um envio em andamento: garante um novo envio logo depois,
       // senão a alteração feita durante a sincronização nunca chegaria à nuvem.
       cloudQueued = true;
-      return;
+      return { ok: true, queued: true };
     }
     savingCloud = true;
     const savedStamp = state.updatedAt;
-    // Salvar é sempre unidirecional: este dispositivo é a fonte da verdade.
-    // O snapshot evita que uma leitura remota altere a tela durante o envio.
-    let uploadState = normalizeState(JSON.parse(JSON.stringify(state)));
     setCloudPhase("syncing");
     if (opts.fromSettings) setConfigState("Enviando os dados para o GitHub…");
 
     try {
       await verifyPrivateRepo();
-      const head = await gh("GET");
-      let sha = head.notFound ? null : head.sha;
+      let sha = null;
+      let result = null;
+      let uploadState = null;
 
-      if (!head.notFound) {
-        let remoteState = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const head = await gh("GET");
+        sha = head.notFound ? null : head.sha;
+        uploadState = normalizeState(JSON.parse(JSON.stringify(state)));
+
+        if (!head.notFound) {
+          let remoteState = null;
+          try {
+            remoteState = normalizeState(JSON.parse(b64decode(head.content)));
+          } catch (e) {
+            throw new Error("A versão da nuvem não pôde ser comparada com este dispositivo.");
+          }
+
+          const cloudChangedSinceSync = !cloud.sha || cloud.sha !== head.sha;
+          const remoteFp = nonRsvpFingerprint(remoteState);
+          const onlyRsvpChange = Boolean(
+            cloud.sha &&
+            cloud.lastNonRsvpHash &&
+            remoteFp === cloud.lastNonRsvpHash
+          );
+          if (cloudChangedSinceSync && !onlyRsvpChange) {
+            const remoteUpdatedAt = remoteState && Date.parse(remoteState.updatedAt || "")
+              ? new Date(remoteState.updatedAt).toLocaleString("pt-BR")
+              : "horário não informado";
+            cloud.pending = true;
+            dirty = true;
+            saveCloudCfg();
+            const conflictMessage =
+              "A nuvem mudou em " + remoteUpdatedAt + ". Para não perder itens, carregue a versão online antes de salvar.";
+            setCloudPhase("error", conflictMessage);
+            if (opts.fromSettings) setConfigState(conflictMessage);
+            if (!opts.silent) toast(conflictMessage, "warn");
+            return;
+          }
+
+          const mergedRsvps = mergeRsvpsFrom(remoteState);
+          if (mergedRsvps > 0) {
+            saveLocal();
+            renderGuests();
+            renderHero();
+            uploadState = normalizeState(JSON.parse(JSON.stringify(state)));
+          }
+        }
+
+        const content = b64encode(JSON.stringify(uploadState, null, 2));
+        const body = {
+          message:
+            "checklist: atualizar festa do " + state.meta.name + " — " +
+            new Date().toLocaleString("pt-BR"),
+          content,
+          branch: cloud.branch || "main",
+        };
+        if (sha) body.sha = sha;
+
         try {
-          remoteState = normalizeState(JSON.parse(b64decode(head.content)));
-        } catch (e) {
-          throw new Error("A versão da nuvem não pôde ser comparada com este dispositivo.");
-        }
-        const mergedRsvps = mergeRsvpsFrom(remoteState);
-        if (mergedRsvps > 0) {
-          saveLocal();
-          renderGuests();
-          renderHero();
-          uploadState = normalizeState(JSON.parse(JSON.stringify(state)));
-        }
-        const cloudChangedSinceSync = !cloud.sha || cloud.sha !== head.sha;
-        const onlyRsvpChange = Boolean(
-          cloud.sha &&
-          mergedRsvps > 0 &&
-          remoteState &&
-          Array.isArray(remoteState.guests) &&
-          remoteState.guests.some((g) => g && g.rsvpAt && g.rsvpAt === remoteState.updatedAt)
-        );
-        if (cloudChangedSinceSync && !onlyRsvpChange) {
-          const remoteUpdatedAt = remoteState && Date.parse(remoteState.updatedAt || "")
-            ? new Date(remoteState.updatedAt).toLocaleString("pt-BR")
-            : "horário não informado";
-          cloud.pending = true;
-          dirty = true;
-          saveCloudCfg();
-          const conflictMessage =
-            "A nuvem mudou em " + remoteUpdatedAt + ". Para não perder itens, carregue a versão online antes de salvar.";
-          setCloudPhase("error", conflictMessage);
-          if (opts.fromSettings) setConfigState(conflictMessage);
-          if (!opts.silent) toast(conflictMessage, "warn");
-          return;
+          result = await gh("PUT", body);
+          break;
+        } catch (writeError) {
+          if (attempt === 0 && (writeError.status === 409 || writeError.status === 422)) {
+            continue;
+          }
+          if (writeError.status !== 409 && writeError.status !== 422) throw writeError;
+          const conflict = new Error("Outra versão foi salva enquanto este dispositivo enviava os dados. Carregue a nuvem antes de tentar novamente.");
+          conflict.status = 409;
+          throw conflict;
         }
       }
 
-      const content = b64encode(JSON.stringify(uploadState, null, 2));
-
-      const body = {
-        message:
-          "checklist: atualizar festa do " + state.meta.name + " — " +
-          new Date().toLocaleString("pt-BR"),
-        content,
-        branch: cloud.branch || "main",
-      };
-      if (sha) body.sha = sha;
-
-      let result;
-      try {
-        result = await gh("PUT", body);
-      } catch (writeError) {
-        if (writeError.status !== 409 && writeError.status !== 422) throw writeError;
-        const conflict = new Error("Outra versão foi salva enquanto este dispositivo enviava os dados. Carregue a nuvem antes de tentar novamente.");
-        conflict.status = 409;
-        throw conflict;
-      }
       if (result && result.content && result.content.sha) {
         cloud.sha = result.content.sha;
       } else {
         cloud.sha = sha || "";
       }
+      cloud.lastNonRsvpHash = nonRsvpFingerprint(uploadState);
       cloud.lastSync = nowISO();
       cloud.verified = true;
-      saveCloudCfg();
       if (state.updatedAt === savedStamp) {
         dirty = false;
         cloud.pending = false;
@@ -2811,6 +2707,7 @@
       if (!opts.silent) {
         toast(sha ? "Versão atual salva na nuvem ☁️" : "Arquivo criado no GitHub ☁️", "ok");
       }
+      return { ok: true };
     } catch (e) {
       let msg = e.message || "erro desconhecido";
       if (e.status === 401) msg = "token inválido ou expirado.";
@@ -2822,6 +2719,7 @@
       setCloudPhase("error", msg);
       if (opts.fromSettings) setConfigState("Não foi possível enviar: " + msg);
       if (!opts.silent) toast("Erro ao salvar: " + msg, "err");
+      return { ok: false, error: msg };
     } finally {
       savingCloud = false;
       renderCloudBar();
@@ -2835,19 +2733,36 @@
 
   /* ---------- Modais ---------- */
 
-  let lastFocused = null;
+  let modalStack = [];
 
-  function openModal(el) {
+  function modalFocusableElements(el) {
+    if (!el) return [];
+    return $$(
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      el
+    ).filter((node) => node.offsetParent !== null && !node.closest("[hidden]"));
+  }
+
+  function openModal(el, focusTarget) {
     if (!el) return;
-    lastFocused = document.activeElement;
+    const trigger = document.activeElement;
+    modalStack = modalStack.filter((entry) => entry.el !== el);
+    modalStack.push({ el, trigger });
     el.hidden = false;
     document.body.classList.add("no-scroll");
     setTimeout(() => {
-      // Em telas de toque, focar o primeiro campo abre o teclado e pode deixar
-      // a impressão de que o modal não abriu. Preserve o foco automático apenas
-      // para mouse/trackpad e teclado.
-      if (!window.matchMedia("(pointer: fine)").matches) return;
+      if (el.hidden) return;
+      // Em telas de toque, focar o container evita abrir o teclado virtual
+      // automaticamente mas ainda move o leitor de tela para dentro do modal.
+      if (!window.matchMedia("(pointer: fine)").matches) {
+        const box = el.querySelector(".modal-box") || el;
+        if (box && !box.hasAttribute("tabindex")) box.setAttribute("tabindex", "-1");
+        if (box) box.focus({ preventScroll: true });
+        return;
+      }
+      const preferred = typeof focusTarget === "string" ? el.querySelector(focusTarget) : focusTarget;
       const first =
+        (preferred && !preferred.disabled && el.contains(preferred) ? preferred : null) ||
         el.querySelector("input:not([type=hidden]):not([type=checkbox]), select, textarea") ||
         el.querySelector("button");
       if (first) first.focus();
@@ -2857,27 +2772,39 @@
   function closeModal(el) {
     if (!el) return;
     el.hidden = true;
+    const idx = modalStack.findIndex((entry) => entry.el === el);
+    const closedEntry = idx >= 0 ? modalStack.splice(idx, 1)[0] : null;
+    if (el.id === "inviteSettingsModal") {
+      renderInviteView();
+    }
     if (!$$(".modal").some((m) => !m.hidden)) {
       document.body.classList.remove("no-scroll");
     }
-    if (lastFocused && typeof lastFocused.focus === "function") {
-      lastFocused.focus();
-      lastFocused = null;
+    const restore = closedEntry && closedEntry.trigger;
+    if (restore && typeof restore.focus === "function" && document.contains(restore)) {
+      restore.focus();
     }
   }
 
   function closeAllModals() {
+    const firstTrigger = modalStack.length ? modalStack[0].trigger : null;
+    const inviteWasOpen = $("#inviteSettingsModal") && !$("#inviteSettingsModal").hidden;
+    modalStack = [];
     $$(".modal").forEach((m) => { m.hidden = true; });
     document.body.classList.remove("no-scroll");
+    if (inviteWasOpen) renderInviteView();
+    if (firstTrigger && typeof firstTrigger.focus === "function" && document.contains(firstTrigger)) {
+      firstTrigger.focus();
+    }
   }
 
   /* ---------- Item: abrir / salvar / excluir ---------- */
 
   function updateItemCalculatedTotal() {
-    const quantity = Math.max(0, Number(String($("#itemQuantity").value || "").replace(",", ".")) || 0);
+    const quantity = parseQuantity($("#itemQuantity").value);
     const unitPrice = parseMoney($("#itemUnitPrice").value);
     const composed = $$("#subtaskRows [data-subtask-row]").reduce((sum, row) => {
-      const subQuantity = Math.max(0, Number(String(row.querySelector('[data-subtask-field="quantity"]')?.value || "").replace(",", ".")) || 0);
+      const subQuantity = parseQuantity(row.querySelector('[data-subtask-field="quantity"]')?.value);
       const subPrice = parseMoney(row.querySelector('[data-subtask-field="unitPrice"]')?.value || "");
       return sum + subQuantity * subPrice;
     }, 0);
@@ -3011,21 +2938,22 @@
       : '<div class="payment-empty">Nenhum subitem. Adicione apenas quando a tarefa tiver etapas menores.</div>';
   }
 
-  function collectSubtasksFromRows() {
-    editingSubtasks = $$("#subtaskRows [data-subtask-row]").map((row) => ({
+  function collectSubtasksFromRows(keepBlank) {
+    const rows = $$("#subtaskRows [data-subtask-row]").map((row) => ({
       id: row.dataset.subtaskRow,
       title: row.querySelector('[data-subtask-field="title"]').value.trim().slice(0, 160),
       done: row.querySelector('[data-subtask-field="done"]').checked,
-      quantity: Math.max(0.01, Number(String(row.querySelector('[data-subtask-field="quantity"]').value || "1").replace(",", ".")) || 1),
+      quantity: parseQuantity(row.querySelector('[data-subtask-field="quantity"]').value),
       unit: row.querySelector('[data-subtask-field="unit"]').value,
       unitPrice: parseMoney(row.querySelector('[data-subtask-field="unitPrice"]').value),
-    })).filter((subtask) => subtask.title);
+    }));
+    editingSubtasks = keepBlank ? rows : rows.filter((subtask) => subtask.title);
     editingSubtasks.forEach((subtask) => { subtask.cost = Math.round(subtask.quantity * subtask.unitPrice * 100) / 100; });
     return editingSubtasks;
   }
 
   function addSubtaskRow() {
-    collectSubtasksFromRows();
+    collectSubtasksFromRows(true);
     editingSubtasks.push({ id: uid(), title: "", done: false, quantity: 1, unit: "un.", unitPrice: 0, cost: 0 });
     renderSubtaskRows();
     const rows = $$("#subtaskRows [data-subtask-row]");
@@ -3109,7 +3037,7 @@
       return;
     }
 
-    const quantity = Math.max(0.01, Number(String($("#itemQuantity").value || "1").replace(",", ".")) || 1);
+    const quantity = parseQuantity($("#itemQuantity").value);
     const unitPrice = parseMoney($("#itemUnitPrice").value);
     if (!isValidPhone($("#itemSupplierPhone").value)) {
       toast("Confira o telefone do fornecedor e inclua o código do país.", "warn");
@@ -3143,7 +3071,7 @@
       orderNumber: $("#itemOrderNumber").value.trim().slice(0, 80),
       deliveryDate: $("#itemDeliveryDate").value,
       deliveryStatus: $("#itemDeliveryStatus").value,
-      link: $("#itemLink").value.trim(),
+      link: safeUrl($("#itemLink").value.trim()),
       notes: $("#itemNotes").value.trim(),
       subtasks,
     };
@@ -3360,8 +3288,16 @@
       return;
     }
 
+    const prevStatus = existing ? existing.status : "";
     if (existing && existing.type === "adult" && type === "adult" &&
         !applyGuardianStatusChange(existing, status)) return;
+    if (existing && existing.type === "adult" && type === "child") {
+      const linked = linkedChildrenOf(existing);
+      if (linked.length && !window.confirm(
+        displayGuestName(existing) + " é responsável por " + linked.map((c) => displayGuestName(c)).join(", ") +
+        ".\n\nMudar para criança removerá esse vínculo. Deseja continuar?"
+      )) return;
+    }
 
     let guest = existing;
     if (!guest) {
@@ -3382,6 +3318,10 @@
     guest.relation = String($("#guestEditRelation").value || "").trim().slice(0, 32);
     guest.type = type;
     guest.status = status;
+    if ((isNew && status !== "pending") || (!isNew && status !== prevStatus)) {
+      guest.rsvpAt = nowISO();
+      guest.rsvpSource = "owner";
+    }
     guest.phone = normalizePhone(phoneRaw);
     guest.noPhone = noPhone;
     guest.notes = String($("#guestEditNotes").value || "").trim().slice(0, 500);
@@ -3408,6 +3348,7 @@
       });
     }
 
+    addActivity("guest", displayGuestName(guest) + (isNew ? " foi adicionado à lista" : " foi atualizado"));
     touch();
     closeModal($("#guestModal"));
     renderGuests();
@@ -3490,7 +3431,7 @@
       })
       .join("");
     $("#setOwner").value = cloud.owner || (guess ? guess.owner : "");
-    $("#setRepo").value = cloud.repo || (guess ? guess.repo : "");
+    $("#setRepo").value = cloud.repo || "";
     $("#setBranch").value = cloud.branch || "main";
     $("#setPath").value = cloud.path || "data.json";
     $("#setToken").value = cloud.token || "";
@@ -3504,22 +3445,24 @@
 
     const help = $("#rsvpHelpLink");
     if (help) {
-      const owner = cloud.owner || (guess ? guess.owner : "");
-      const repo = cloud.repo || (guess ? guess.repo : "");
-      const branch = cloud.branch || "main";
+      const pub = publicRepoInfo();
+      const owner = pub ? pub.owner : (guess ? guess.owner : "");
+      const repo = pub ? pub.repo : (guess ? guess.repo : "");
+      const branch = pub ? pub.branch : "main";
       help.href =
         owner && repo
-          ? "https://github.com/" + owner + "/" + repo + "/blob/" + branch + "/apps-script/README.md"
+          ? "https://github.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) +
+            "/blob/" + encodeURIComponent(branch) + "/apps-script/README.md"
           : "https://github.com/andersonfabiao/festa-ben/blob/main/apps-script/README.md";
     }
 
     $("#cloudConfigState").textContent = "";
     renderBackupState();
-    openModal($("#settingsModal"));
+    openModal($("#settingsModal"), focusStageNames ? "[data-stage-name]" : null);
     if (focusStageNames) {
       requestAnimationFrame(() => {
-        $("#stageNamesTitle").scrollIntoView({ behavior: "smooth", block: "center" });
-        $("[data-stage-name]").focus({ preventScroll: true });
+        const title = $("#stageNamesTitle");
+        if (title) title.scrollIntoView({ behavior: "smooth", block: "center" });
       });
     }
   }
@@ -3562,8 +3505,20 @@
     meta.time = $("#setTime").value || "18:00";
     meta.location = $("#setLocation").value.trim();
     meta.mapsUrl = safeUrl($("#setMapsUrl").value.trim());
-    meta.fatherPhone = normalizePhone($("#setFatherPhone").value);
-    meta.motherPhone = normalizePhone($("#setMotherPhone").value);
+    const fatherPhoneRaw = $("#setFatherPhone").value;
+    const motherPhoneRaw = $("#setMotherPhone").value;
+    if (!isValidPhone(fatherPhoneRaw)) {
+      toast("Telefone do pai incompleto: informe DDD + número ou deixe em branco.", "err");
+      $("#setFatherPhone").focus();
+      return;
+    }
+    if (!isValidPhone(motherPhoneRaw)) {
+      toast("Telefone da mãe incompleto: informe DDD + número ou deixe em branco.", "err");
+      $("#setMotherPhone").focus();
+      return;
+    }
+    meta.fatherPhone = normalizePhone(fatherPhoneRaw);
+    meta.motherPhone = normalizePhone(motherPhoneRaw);
     meta.budget = parseMoney($("#setBudget").value);
     meta.maxAdults = Math.min(999, Math.max(1, parseInt($("#setMaxAdults").value, 10) || 50));
     meta.maxChildren = Math.min(999, Math.max(1, parseInt($("#setMaxChildren").value, 10) || 25));
@@ -3668,56 +3623,6 @@
     reader.readAsText(file);
   }
 
-  function parseCsvRows(text) {
-    const source = String(text == null ? "" : text).replace(/^\uFEFF/, "");
-    const firstLine = source.split(/\r?\n/, 1)[0] || "";
-    const delimiter = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ";" : ",";
-    const rows = [];
-    let row = [];
-    let cell = "";
-    let quoted = false;
-    for (let index = 0; index < source.length; index++) {
-      const char = source[index];
-      if (char === '"') {
-        if (quoted && source[index + 1] === '"') {
-          cell += '"';
-          index++;
-        } else {
-          quoted = !quoted;
-        }
-      } else if (char === delimiter && !quoted) {
-        row.push(cell.trim());
-        cell = "";
-      } else if ((char === "\n" || char === "\r") && !quoted) {
-        if (char === "\r" && source[index + 1] === "\n") index++;
-        row.push(cell.trim());
-        if (row.some((value) => value !== "")) rows.push(row);
-        row = [];
-        cell = "";
-      } else {
-        cell += char;
-      }
-    }
-    row.push(cell.trim());
-    if (row.some((value) => value !== "")) rows.push(row);
-    return rows;
-  }
-
-  function csvKey(value) {
-    return norm(value).replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-  }
-
-  function csvObjects(text) {
-    const rows = parseCsvRows(text);
-    if (rows.length < 2) return [];
-    const headers = rows[0].map(csvKey);
-    return rows.slice(1).map((cells, rowIndex) => {
-      const object = { _row: rowIndex + 2 };
-      headers.forEach((header, index) => { if (header) object[header] = cells[index] || ""; });
-      return object;
-    });
-  }
-
   function downloadCsvTemplate(filename, lines) {
     const blob = new Blob(["\uFEFF" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -3732,7 +3637,7 @@
 
   /* ---------- Convite ---------- */
 
-  const INVITE_RELEASE = "20261126p1";
+  const INVITE_RELEASE = "20261126p2";
 
   function invitePageUrl() {
     try {
@@ -4036,35 +3941,15 @@
     const token = publicPublishToken();
     if (!info) throw new Error("não consegui detectar o repositório público do site.");
     if (!token) throw new Error("configure o token para publicar o convite.");
-
-    const headers = {
-      Authorization: "Bearer " + token,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-    };
-    if (body) headers["Content-Type"] = "application/json";
-
-    let url =
-      "https://api.github.com/repos/" +
-      encodeURIComponent(info.owner) + "/" + encodeURIComponent(info.repo) +
-      "/contents/event.json";
-    if (method === "GET") url += "?ref=" + encodeURIComponent(info.branch);
-
-    const res = await fetch(url, {
+    return core.githubContentsRequest({
+      owner: info.owner,
+      repo: info.repo,
+      branch: info.branch,
+      path: "event.json",
+      token,
       method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-      cache: "no-store",
+      body,
     });
-    if (res.status === 404) return { notFound: true };
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const error = new Error(data.message || "Erro " + res.status + " na API do GitHub");
-      error.status = res.status;
-      throw error;
-    }
-    return data;
   }
 
   async function verifyPublicRepo() {
@@ -4072,28 +3957,12 @@
     const token = publicPublishToken();
     if (!info) throw new Error("não consegui detectar o repositório público do site.");
     if (!token) throw new Error("configure o token para publicar o convite.");
-
-    const res = await fetch(
-      "https://api.github.com/repos/" + encodeURIComponent(info.owner) + "/" + encodeURIComponent(info.repo),
-      {
-        headers: {
-          Authorization: "Bearer " + token,
-          Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": "2022-11-28",
-        },
-        cache: "no-store",
-      }
-    );
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const error = new Error(data.message || "Não foi possível verificar o repositório público.");
-      error.status = res.status;
-      throw error;
-    }
-    if (data.private) {
-      throw new Error("o repositório configurado é privado; o convite precisa de um repositório público.");
-    }
-    return data;
+    return core.verifyRepoVisibility({
+      owner: info.owner,
+      repo: info.repo,
+      token,
+      expectPrivate: false,
+    });
   }
 
   async function publishInvite() {
@@ -4360,6 +4229,7 @@
     let skipped = 0;
 
     if (mode === "replace") {
+      createAutomaticBackup("antes de substituir a lista de convidados");
       state.guests = normalizeGuestList(list);
       state.deletedGuestIds = [];
       added = state.guests.length;
@@ -4383,6 +4253,7 @@
     }
 
     pendingGuestImport = null;
+    addActivity("guest", added + (added === 1 ? " convidado importado" : " convidados importados"));
     touch();
     closeModal($("#guestImportModal"));
     renderGuests();
@@ -4464,7 +4335,9 @@
         deliveryDate: /^\d{4}-\d{2}-\d{2}$/.test(row.entrega || "") ? row.entrega : "",
         deliveryStatus: ["ordered", "production", "shipped", "delivered"].includes(row.status_entrega) ? row.status_entrega : "",
         link: safeUrl(row.link || row.url || ""), notes: String(row.observacoes || row.observacao || row.notes || "").trim().slice(0, 1000),
-        subtasks: String(row.subitens || row.subtarefas || "").split("|").map((title) => title.trim()).filter(Boolean).map((title) => ({ id: uid(), title: title.slice(0, 160), done: false })),
+        subtasks: String(row.subitens || row.subtarefas || "").split("|").map((title) => title.trim()).filter(Boolean).map((title) => ({
+          id: uid(), title: title.slice(0, 160), quantity: 1, unit: "un.", unitPrice: 0, cost: 0, done: false,
+        })),
         createdAt: nowISO(),
       });
     });
@@ -4507,7 +4380,10 @@
   function confirmChecklistImport() {
     if (!pendingChecklistImport || !pendingChecklistImport.length) return;
     const mode = ($("input[name=checklistImportMode]:checked") || {}).value || "merge";
-    if (mode === "replace") state.items = [];
+    if (mode === "replace") {
+      createAutomaticBackup("antes de substituir o checklist por CSV");
+      state.items = [];
+    }
     state.items.push(...pendingChecklistImport);
     const count = pendingChecklistImport.length;
     pendingChecklistImport = null;
@@ -4727,7 +4603,7 @@
     $("#subtaskRows").addEventListener("input", (event) => {
       const row = event.target.closest("[data-subtask-row]");
       if (!row) return;
-      const quantity = Math.max(0, Number(String(row.querySelector('[data-subtask-field="quantity"]').value || "").replace(",", ".")) || 0);
+      const quantity = parseQuantity(row.querySelector('[data-subtask-field="quantity"]').value);
       const unitPrice = parseMoney(row.querySelector('[data-subtask-field="unitPrice"]').value);
       const total = Math.round(quantity * unitPrice * 100) / 100;
       row.querySelector(".subtask-total").textContent = money(total);
@@ -4736,9 +4612,10 @@
     $("#subtaskRows").addEventListener("click", (event) => {
       const remove = event.target.closest("[data-subtask-remove]");
       if (!remove) return;
-      collectSubtasksFromRows();
+      collectSubtasksFromRows(true);
       editingSubtasks = editingSubtasks.filter((subtask) => subtask.id !== remove.dataset.subtaskRemove);
       renderSubtaskRows();
+      updateItemCalculatedTotal();
     });
     $("#editStageNamesBtn").addEventListener("click", () => openSettings(true));
     // Não repasse o evento de clique/toque para openSettings. Em celulares, o
@@ -4915,11 +4792,6 @@
       const addStage = event.target.closest("[data-add-stage]");
       if (addStage) {
         openItemModal(null, addStage.dataset.addStage);
-        return;
-      }
-
-      if (event.target.closest("[data-add-first]")) {
-        openItemModal();
         return;
       }
 
@@ -5152,7 +5024,7 @@
       "modelo-checklist-ben.csv",
       [
         "etapa;item;status;quantidade;unidade;preco_unitario;total_pago;vencimento;fornecedor;telefone_fornecedor;instagram_fornecedor;frete;acrescimo;desconto;pedido_contrato;entrega;status_entrega;link;observacoes;subitens",
-        "Lembrancinhas;Sacolinhas Toy Story;a_fazer;25;unidade;12,50;100,00;2026-12-15;Loja Exemplo;+55 83 98875-4742;@lojaexemplo;25,00;0;10,00;Pedido 1234;2026-12-20;production;;Confirmar cores;Comprar sacolas|Separar brindes|Montar kits",
+        "Lembrancinhas;Sacolinhas Toy Story;a_fazer;25;unidade;12,50;100,00;2026-12-15;Loja Exemplo;+55 83 99999-0000;@lojaexemplo;25,00;0;10,00;Pedido 1234;2026-12-20;production;;Confirmar cores;Comprar sacolas|Separar brindes|Montar kits",
         "Comida & Bolo;Bolo principal;contratado;1;unidade;450,00;200,00;2027-01-05;Confeitaria Exemplo;+351 912 345 678;@confeitariaexemplo;0;0;0;Contrato 45;2027-01-08;ordered;;;Confirmar sabor|Confirmar entrega",
       ]
     ));
@@ -5217,6 +5089,7 @@
     $("#clearBtn").addEventListener("click", () => {
       if (!window.confirm("Apagar todos os itens e convidados?\n\nOs dados da festa serão mantidos.")) return;
       createAutomaticBackup("antes de apagar itens e convidados");
+      state.guests.forEach((g) => markGuestDeleted(g.id));
       state.items = [];
       state.guests = [];
       touch();
@@ -5239,9 +5112,26 @@
       });
     });
     document.addEventListener("keydown", (event) => {
+      if (event.key === "Tab" && modalStack.length) {
+        const top = modalStack[modalStack.length - 1].el;
+        if (top && !top.hidden) {
+          const focusables = modalFocusableElements(top);
+          if (focusables.length) {
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            if (event.shiftKey && (document.activeElement === first || !top.contains(document.activeElement))) {
+              event.preventDefault();
+              last.focus();
+            } else if (!event.shiftKey && (document.activeElement === last || !top.contains(document.activeElement))) {
+              event.preventDefault();
+              first.focus();
+            }
+          }
+        }
+      }
       if (event.key === "Escape") {
-        const open = $$(".modal").find((m) => !m.hidden);
-        if (open) closeModal(open);
+        const top = modalStack.length ? modalStack[modalStack.length - 1].el : $$(".modal").reverse().find((m) => !m.hidden);
+        if (top && !top.hidden) closeModal(top);
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
@@ -5336,6 +5226,12 @@
      de dados do painel e nunca envia nada para fora. */
 
   let assistantUndo = null;
+  let assistantUndoStamp = "";
+
+  function setAssistantUndo(before) {
+    assistantUndo = before;
+    assistantUndoStamp = state.updatedAt;
+  }
 
   function assistantClone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -5488,7 +5384,7 @@
     addActivity("guest", "Convidado adicionado: " + displayGuestName(saved));
     touch();
     renderAll();
-    assistantUndo = before;
+    setAssistantUndo(before);
     return { ok: true, guest: assistantClone(saved) };
   }
 
@@ -5509,7 +5405,7 @@
     );
     touch();
     renderAll();
-    assistantUndo = before;
+    setAssistantUndo(before);
     return { ok: true, guest: assistantClone(guest) };
   }
 
@@ -5529,7 +5425,7 @@
     addActivity("guest", "Convidado removido: " + name);
     touch();
     renderAll();
-    assistantUndo = before;
+    setAssistantUndo(before);
     return { ok: true, guest: assistantClone(guest) };
   }
 
@@ -5605,7 +5501,7 @@
     addActivity("update", "Item adicionado: " + title);
     touch();
     renderAll();
-    assistantUndo = before;
+    setAssistantUndo(before);
     return { ok: true, item: assistantClone(item) };
   }
 
@@ -5625,7 +5521,7 @@
     );
     touch();
     renderAll();
-    assistantUndo = before;
+    setAssistantUndo(before);
     return { ok: true, item: assistantClone(item) };
   }
 
@@ -5637,12 +5533,12 @@
     if (!Array.isArray(item.subtasks)) item.subtasks = [];
 
     const before = JSON.stringify(state);
-    const subtask = { id: uid(), title: cleanTitle, done: false };
+    const subtask = { id: uid(), title: cleanTitle, quantity: 1, unit: "un.", unitPrice: 0, cost: 0, done: false };
     item.subtasks.push(subtask);
     addActivity("update", "Subitem adicionado em " + item.title + ": " + cleanTitle);
     touch();
     renderAll();
-    assistantUndo = before;
+    setAssistantUndo(before);
     return { ok: true, item: assistantClone(item), subtask: assistantClone(subtask) };
   }
 
@@ -5666,7 +5562,7 @@
     );
     touch();
     renderAll();
-    assistantUndo = before;
+    setAssistantUndo(before);
     return { ok: true, item: assistantClone(item), subtask: assistantClone(subtask) };
   }
 
@@ -5679,7 +5575,7 @@
     addActivity("update", "Item excluído: " + item.title);
     touch();
     renderAll();
-    assistantUndo = before;
+    setAssistantUndo(before);
     return { ok: true, item: assistantClone(item) };
   }
 
@@ -5689,12 +5585,17 @@
     addActivity("update", "Orçamento atualizado: " + money(state.meta.budget));
     touch();
     renderAll();
-    assistantUndo = before;
+    setAssistantUndo(before);
     return { ok: true, budget: state.meta.budget };
   }
 
   function assistantRestoreUndo() {
     if (!assistantUndo) return { ok: false, error: "Não há nenhuma alteração do Buzz para desfazer." };
+    if (assistantUndoStamp && state.updatedAt !== assistantUndoStamp) {
+      assistantUndo = null;
+      assistantUndoStamp = "";
+      return { ok: false, error: "Houve alterações manuais após a ação do Buzz; desfazer foi desativado para não apagar suas edições." };
+    }
     let restored;
     try {
       restored = normalizeState(JSON.parse(assistantUndo));
@@ -5704,6 +5605,7 @@
     if (!restored) return { ok: false, error: "Não consegui desfazer esta alteração." };
     state = restored;
     assistantUndo = null;
+    assistantUndoStamp = "";
     touch();
     renderAll();
     return { ok: true };
@@ -5730,7 +5632,7 @@
       showView(name);
       return { ok: true };
     },
-    canUndo: () => !!assistantUndo,
+    canUndo: () => !!assistantUndo && (!assistantUndoStamp || state.updatedAt === assistantUndoStamp),
     undo: assistantRestoreUndo,
     cloudStatus: () => ({
       configured: hasCloud(),
@@ -5739,8 +5641,8 @@
       pending: !!cloud.pending,
       lastSync: cloud.lastSync || "",
     }),
-    saveCloud: () => saveCloud(),
-    pullCloud: () => pullCloud(),
+    saveCloud: (opts) => saveCloud(opts),
+    pullCloud: (opts) => pullCloud(opts),
     refreshResponses: () => refreshGuestResponses({ manual: true }),
   };
 

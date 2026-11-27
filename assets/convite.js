@@ -15,15 +15,18 @@
     declined: { label: "Não vai" },
   };
 
+  const shared = window.BenShared || {};
+  const sharedCopy = shared.INVITE_COPY_DEFAULTS || {};
+
   const FALLBACK_INVITE = {
-    rsvpEyebrow: "Confirmação de presença",
-    rsvpSubtitle: "Que bom ter você por aqui. Encontre seu nome para responder.",
-    rsvpPickerSubtitle: "Encontre seu nome para confirmar a presença.",
-    rsvpGreeting: "Confirme sua presença.",
-    rsvpLinksMessage: "Abra o link pessoal que você recebeu.",
-    rsvpTitle: "Vamos confirmar?",
-    rsvpIntro: "Sua resposta ajuda a gente a preparar tudo com carinho.",
-    rsvpDeadlinePrefix: "Prazo para confirmar:",
+    rsvpEyebrow: sharedCopy.rsvpEyebrow || "Confirmação de presença",
+    rsvpSubtitle: sharedCopy.rsvpSubtitle || "Que bom ter você por aqui. Encontre seu nome para responder.",
+    rsvpPickerSubtitle: sharedCopy.rsvpPickerSubtitle || "Encontre seu nome para confirmar a presença.",
+    rsvpGreeting: sharedCopy.rsvpGreeting || "Confirme sua presença.",
+    rsvpLinksMessage: sharedCopy.rsvpLinksMessage || "Abra o link pessoal que você recebeu.",
+    rsvpTitle: sharedCopy.rsvpTitle || "Vamos confirmar?",
+    rsvpIntro: sharedCopy.rsvpIntro || "Sua resposta ajuda a gente a preparar tudo com carinho.",
+    rsvpDeadlinePrefix: sharedCopy.rsvpDeadlinePrefix || "Prazo para confirmar:",
   };
 
   const FALLBACK_META = {
@@ -32,7 +35,7 @@
     date: "2027-01-09",
     rsvpDeadline: "2026-12-29",
     time: "18:00",
-    location: "Enjoy Kids, Liv Mall Shopping — Av. Gov. Flávio Ribeiro Coutinho, 500 - Jardim Oceania, João Pessoa - PB, 58037-005",
+    location: shared.PARTY_LOCATION || "Enjoy Kids, Liv Mall Shopping — Av. Gov. Flávio Ribeiro Coutinho, 500 - Jardim Oceania, João Pessoa - PB, 58037-005",
     theme: "Toy Story",
     rsvpUrl: "",
     mapsUrl: "",
@@ -42,21 +45,21 @@
     invite: FALLBACK_INVITE,
   };
 
-  const esc = (value) =>
+  const esc = shared.esc || ((value) =>
     String(value == null ? "" : value).replace(/[&<>"']/g, (c) => ({
       "&": "&amp;",
       "<": "&lt;",
       ">": "&gt;",
       '"': "&quot;",
       "'": "&#39;",
-    }[c]));
+    }[c])));
 
-  const norm = (value) =>
+  const norm = shared.norm || ((value) =>
     String(value || "")
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase()
-      .trim();
+      .trim());
 
   function longDate(iso) {
     if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "data a definir";
@@ -91,7 +94,11 @@
   }
 
   function displayGuestName(guest) {
-    return [String(guest.relation || "").trim(), guest.name].filter(Boolean).join(" ");
+    const relation = String(guest.relation || "").trim();
+    const name = String(guest.name || "").trim();
+    if (!relation) return name;
+    if (norm(name).startsWith(norm(relation))) return name;
+    return relation + " " + name;
   }
 
   function timeAgo(iso) {
@@ -616,8 +623,12 @@
       renderRsvp(guests.find((item) => item.key === guest.key) || guest);
       celebrate();
       const savedStatus = $("#rsvpStatus");
-      if (savedStatus) savedStatus.textContent = "Presença confirmada e enviada aos pais do Ben. Obrigado!";
-      toast("Presença confirmada! 🎉", "ok");
+      if (savedStatus) {
+        savedStatus.textContent = result.opaque
+          ? "Pedido enviado! Confira com os pais do Ben se apareceu na lista."
+          : "Presença confirmada e enviada aos pais do Ben. Obrigado!";
+      }
+      toast(result.opaque ? "Confirmação enviada! 📨" : "Presença confirmada! 🎉", "ok");
     } catch (error) {
       sending = false;
       if (button) button.disabled = false;

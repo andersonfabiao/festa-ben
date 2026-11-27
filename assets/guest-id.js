@@ -24,5 +24,10 @@
     return "g" + (hash >>> 0).toString(36);
   }
 
-  window.guestKey = guestKey;
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { guestKey };
+  }
+  if (typeof window !== "undefined") {
+    window.guestKey = guestKey;
+  }
 })();
