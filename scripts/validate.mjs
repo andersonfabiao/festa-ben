@@ -117,6 +117,25 @@ for (const lazyVideo of ["openingVideo", "revealVideo", "m2ClipVideo"]) {
   if (!pattern.test(animatedHtml)) warnings.push(`convite-animado.html: ${lazyVideo} deveria carregar somente quando necessário`);
 }
 
+for (const cssPath of filesIn(root, ".css")) {
+  const css = readFileSync(cssPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  let depth = 0;
+  let invalid = false;
+  for (const ch of css) {
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth < 0) {
+        invalid = true;
+        break;
+      }
+    }
+  }
+  if (invalid || depth !== 0) {
+    errors.push(`${relative(root, cssPath)}: chaves CSS desbalanceadas (depth=${depth})`);
+  }
+}
+
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exit(1);

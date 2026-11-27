@@ -395,8 +395,35 @@ textarea.input { resize: vertical; min-height: 78px; }
 
 /* ---------- Painel de confirmação, despedida e contatos ---------- */
 
+@media (max-width: 640px) {
+  .invite-meta { gap: 5px; }
+  .invite-chip { font-size: 0.7rem; padding: 4px 9px; }
+  .invite-guest-list { max-height: none; overflow: visible; padding-right: 0; }
+  .invite-guest-grid { grid-template-columns: 1fr 1fr; gap: 7px; }
+  .invite-guest-btn { padding: 7px 8px; }
+  .invite-guest-name { font-size: 0.8rem; }
+  .invite-actions { gap: 8px; }
+  .invite-btn { padding: 13px 14px; font-size: 0.94rem; }
+  .invite-textarea { min-height: 76px; }
+  .invite-kid-row { flex-wrap: wrap; }
+  .invite-kid-name { flex: 1 1 120px; }
+  .invite-kid-select { flex: 1 1 100%; width: 100%; }
+  .rsvp-page input, .rsvp-page select, .rsvp-page textarea { font-size: 16px; }
+}
+
 .invite-rsvp-deadline { width:fit-content; margin:0 auto 18px; padding:7px 13px; border-radius:999px; color:#795500; background:#fff2bd; font-size:.78rem; font-weight:900; }
 .invite-chip {
+  justify-content: center;
+  min-height: 42px;
+  border-color: #d7e4f2;
+  border-radius: 13px;
+  background: #f3f8fd;
+  color: #263f62;
+  font-size: .78rem;
+  line-height: 1.3;
+}
+.invite-chip:last-child { grid-column: 1 / -1; }
+.invite-chip-link { background: #e9f5ff; }
 .rsvp-title { margin: 12px 0 11px; color: #112b50; font-size: 1.35rem; }
 .rsvp-panel {
   margin-top: 17px;
@@ -831,26 +858,6 @@ textarea.input { resize: vertical; min-height: 78px; }
   .rsvp-brand-logo { animation: none; }
 }
 
-
-@media (max-width: 640px) {
-  .invite-wrap { padding: 18px 12px 28px; }
-  .invite-card { border-radius: 24px; padding: 20px 16px 18px; }
-  .invite-badge { width: 62px; height: 62px; }
-  .invite-badge span { font-size: 1.6rem; }
-  .invite-meta { gap: 5px; }
-  .invite-chip { font-size: 0.7rem; padding: 4px 9px; }
-  .invite-guest-list { max-height: none; overflow: visible; padding-right: 0; }
-  .invite-guest-grid { grid-template-columns: 1fr 1fr; gap: 7px; }
-  .invite-guest-btn { padding: 7px 8px; }
-  .invite-guest-name { font-size: 0.8rem; }
-  .invite-actions { gap: 8px; }
-  .invite-btn { padding: 13px 14px; font-size: 0.94rem; }
-  .invite-textarea { min-height: 76px; }
-  .invite-kid-row { flex-wrap: wrap; }
-  .invite-kid-name { flex: 1 1 120px; }
-  .invite-kid-select { flex: 1 1 100%; width: 100%; }
-  .rsvp-page input, .rsvp-page select, .rsvp-page textarea { font-size: 16px; }
-}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
