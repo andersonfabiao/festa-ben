@@ -14,6 +14,8 @@
   let explicitlyPaused = false;
   let attempting = false;
   let wasPlayingBeforeHidden = false;
+  let audioCtx = null;
+  let themeGain = null;
 
   try {
     state = JSON.parse(sessionStorage.getItem(stateKey) || "null");
@@ -26,10 +28,52 @@
   explicitlyPaused = freshState && savedShouldPlay === false && !arrivedFromInvite;
 
   audio.loop = true;
-  // O tempo e o estado de reprodução são herdados; o volume volta sempre ao
-  // nível-base, sem carregar o ducking temporário usado durante o recado do Ben.
+  // Detecta navegadores (como Safari no iPhone) em que audio.volume é somente leitura (1.0).
+  // Nesses casos, o volume precisa passar por Web Audio GainNode para ficar igual ao do convite.
   audio.volume = themeVolume;
+  const nativeVolumeIgnored = Math.abs(audio.volume - themeVolume) > 0.02;
   player.hidden = true;
+
+  const applyThemeGain = () => {
+    if (themeGain && audioCtx) {
+      themeGain.gain.value = themeVolume;
+      audio.volume = 1;
+    } else {
+      audio.volume = themeVolume;
+    }
+  };
+
+  const ensureAudioMixer = ({ fromGesture = false } = {}) => {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return false;
+    try {
+      if (!audioCtx) {
+        const candidate = new AudioContextClass();
+        if (candidate.state === "suspended") {
+          if (fromGesture) {
+            candidate.resume().catch(() => {});
+          } else {
+            candidate.close?.().catch(() => {});
+            return false;
+          }
+        }
+        audioCtx = candidate;
+        const source = audioCtx.createMediaElementSource(audio);
+        themeGain = audioCtx.createGain();
+        themeGain.gain.value = themeVolume;
+        audio.volume = 1;
+        source.connect(themeGain);
+        themeGain.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === "suspended" && fromGesture) {
+        audioCtx.resume().catch(() => {});
+      }
+      applyThemeGain();
+      return !!(audioCtx && themeGain && audioCtx.state === "running");
+    } catch {
+      return false;
+    }
+  };
 
   const saveState = () => {
     try {
@@ -57,10 +101,22 @@
         : "Música pausada";
   };
 
-  const continueAudio = async () => {
+  const continueAudio = async ({ fromGesture = false } = {}) => {
     if (attempting) return;
     attempting = true;
     try {
+      const mixerRunning = ensureAudioMixer({ fromGesture });
+      // No iPhone/iPad (onde audio.volume é ignorado), só toca quando o GainNode
+      // estiver pronto para garantir exatamente o mesmo volume baixo do convite.
+      if (nativeVolumeIgnored && !mixerRunning && !fromGesture) {
+        blocked = true;
+        updateControl("blocked");
+        return;
+      }
+      if (audioCtx && audioCtx.state === "suspended" && fromGesture) {
+        await audioCtx.resume().catch(() => {});
+      }
+      applyThemeGain();
       await audio.play();
       blocked = false;
       updateControl("hidden");
@@ -88,25 +144,43 @@
   if (!explicitlyPaused || arrivedFromInvite) {
     // Tenta retomar sozinho. Se o navegador bloquear, o botão discreto aparece
     // e qualquer toque na página também tenta iniciar a música.
-    continueAudio();
+    continueAudio({ fromGesture: false });
   } else {
     updateControl("paused");
   }
 
   audio.addEventListener("canplay", () => {
-    if (!explicitlyPaused && audio.paused) continueAudio();
+    if (!explicitlyPaused && audio.paused) continueAudio({ fromGesture: false });
   }, { once: true });
 
-  const resumeOnGesture = () => {
-    if (!explicitlyPaused && audio.paused) continueAudio();
+  const detachResumeListeners = () => {
+    document.removeEventListener("pointerdown", resumeOnGesture);
+    document.removeEventListener("click", resumeOnGesture);
+    document.removeEventListener("keydown", resumeOnGesture);
   };
-  document.addEventListener("pointerdown", resumeOnGesture, { once: true, passive: true });
-  document.addEventListener("keydown", resumeOnGesture, { once: true });
+
+  const resumeOnGesture = () => {
+    if (explicitlyPaused) {
+      detachResumeListeners();
+      return;
+    }
+    ensureAudioMixer({ fromGesture: true });
+    if (audio.paused) {
+      continueAudio({ fromGesture: true }).then(() => {
+        if (!audio.paused && (!audioCtx || audioCtx.state === "running")) detachResumeListeners();
+      });
+    } else if (!audioCtx || audioCtx.state === "running") {
+      detachResumeListeners();
+    }
+  };
+  document.addEventListener("pointerdown", resumeOnGesture, { passive: true });
+  document.addEventListener("click", resumeOnGesture);
+  document.addEventListener("keydown", resumeOnGesture);
 
   button.addEventListener("click", async () => {
     if (audio.paused) {
       explicitlyPaused = false;
-      await continueAudio();
+      await continueAudio({ fromGesture: true });
     } else {
       explicitlyPaused = true;
       audio.pause();
@@ -123,7 +197,7 @@
   audio.addEventListener("ended", () => {
     if (!explicitlyPaused) {
       audio.currentTime = 0;
-      continueAudio();
+      continueAudio({ fromGesture: false });
     }
     saveState();
   });
@@ -134,7 +208,7 @@
       audio.pause();
       return;
     }
-    if (wasPlayingBeforeHidden && !explicitlyPaused) continueAudio();
+    if (wasPlayingBeforeHidden && !explicitlyPaused) continueAudio({ fromGesture: false });
     wasPlayingBeforeHidden = false;
   });
 

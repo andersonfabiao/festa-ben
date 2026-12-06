@@ -1,6 +1,6 @@
 (async () => {
   if (window.__benInviteVersionCheck && await window.__benInviteVersionCheck) return;
-  const inviteRelease = "20261206p3";
+  const inviteRelease = "20261206p4";
   const experience = document.querySelector("#experience");
   const buzzPrelude = document.querySelector("#buzzPrelude");
   const buzzPreludeVideo = document.querySelector("#buzzPreludeVideo");
@@ -20,13 +20,21 @@
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const audioStateKey = "ben-invite-audio";
 
+  const directToInvite = (() => {
+    try {
+      return new URLSearchParams(window.location.search).get("tela") === "convite";
+    } catch {
+      return false;
+    }
+  })();
+
   // Quando o link vem do WhatsApp de um convidado, leva a chave para a confirmação
-  // e preserva o link de retorno ao convite animado.
+  // e preserva o link de retorno direto à tela principal do convite.
   try {
     const inviteKey = new URLSearchParams(window.location.search).get("convite");
     if (confirmButton) {
       if (inviteKey) {
-        const returnTarget = "convite-animado.html?convite=" + encodeURIComponent(inviteKey);
+        const returnTarget = "convite-animado.html?convite=" + encodeURIComponent(inviteKey) + "&tela=convite";
         confirmButton.href =
           "convite.html?music=1&v=" + encodeURIComponent(inviteRelease) +
           "&convite=" + encodeURIComponent(inviteKey) +
@@ -34,7 +42,7 @@
       } else {
         confirmButton.href =
           "convite.html?music=1&v=" + encodeURIComponent(inviteRelease) +
-          "&voltar=convite-animado.html";
+          "&voltar=" + encodeURIComponent("convite-animado.html?tela=convite");
       }
     }
   } catch (e) {
@@ -135,7 +143,12 @@
 
   if (buzzPreludeVideo) rewindBuzz();
 
-  if (reduceMotion.matches) {
+  if (directToInvite) {
+    preludeFinishing = true;
+    clearBuzzTimers();
+    experience.classList.remove("is-buzz-playing", "is-prelude-transition", "is-impacting");
+    experience.classList.add("is-prelude-complete", "is-started", "is-final");
+  } else if (reduceMotion.matches) {
     finishPrelude();
   } else if (buzzPreludeVideo) {
     buzzPreludeVideo.addEventListener("ended", finishPrelude, { once: true });
@@ -493,14 +506,14 @@
     }
   };
 
-  startOpeningTheme = async ({ fromGesture = false } = {}) => {
+  startOpeningTheme = async ({ fromGesture = false, preserveTime = false } = {}) => {
     if (!soundEnabled || !audio) return;
     themePendingStart = true;
     ensureAudioMixer({ fromGesture });
     audio.muted = false;
     const openingVolume = 0.045;
     if (!themeAudibleStarted) {
-      audio.currentTime = 0;
+      if (!preserveTime) audio.currentTime = 0;
       setThemeVolume(openingVolume);
     }
     try {
@@ -717,6 +730,30 @@
   document.addEventListener("pointerdown", unlockOnFirstGesture, { passive: true });
   document.addEventListener("click", unlockOnFirstGesture);
   document.addEventListener("keydown", unlockOnFirstGesture);
+
+  if (directToInvite && audio) {
+    let savedAudio = null;
+    try {
+      savedAudio = JSON.parse(sessionStorage.getItem(audioStateKey) || "null");
+    } catch {
+      savedAudio = null;
+    }
+    const freshAudio = savedAudio && Number.isFinite(savedAudio.savedAt) &&
+      Date.now() - savedAudio.savedAt < 30 * 60 * 1000;
+    if (freshAudio && savedAudio.shouldPlay === false) {
+      soundEnabled = false;
+    } else {
+      const applySavedThemeTime = () => {
+        if (!freshAudio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        const base = Number.isFinite(savedAudio.currentTime) ? savedAudio.currentTime : 0;
+        const elapsed = Math.max(0, (Date.now() - savedAudio.savedAt) / 1000);
+        audio.currentTime = Math.min(base + elapsed, Math.max(0, audio.duration - 0.25));
+      };
+      if (audio.readyState >= 1) applySavedThemeTime();
+      else audio.addEventListener("loadedmetadata", applySavedThemeTime, { once: true });
+      startOpeningTheme({ fromGesture: false, preserveTime: !!freshAudio });
+    }
+  }
 
   updateSoundButton();
 })();

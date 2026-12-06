@@ -144,6 +144,9 @@
       const url = new URL(raw, location.href);
       if (url.origin !== location.origin) return "";
       if (!/^https?:$/.test(url.protocol)) return "";
+      if (/\/convite-animado\.html$/i.test(url.pathname) && !url.searchParams.has("tela")) {
+        url.searchParams.set("tela", "convite");
+      }
       return url.href;
     } catch {
       return "";
@@ -428,25 +431,8 @@
     $("#inviteAgeText").textContent = meta.age;
     document.title = "Confirmação de presença · " + meta.name + " faz " + meta.age + "!";
 
-    const chips = [];
-    chips.push(
-      '<a class="invite-chip invite-chip-link" href="' + esc(calendarHref()) +
-      '" download="aniversario-ben.ics" title="Adicionar ao calendário">📅 ' +
-      esc(longDate(meta.date)) + "</a>"
-    );
-    if (meta.time) {
-      chips.push('<span class="invite-chip">🕒 ' + esc(displayTime(meta.time)) + "</span>");
-    }
-    const map = mapsLink();
-    const place = meta.location || (map ? "Ver no mapa" : "Local a definir");
-    chips.push(
-      map
-        ? '<a class="invite-chip invite-chip-link" href="' + esc(map) +
-          '" target="_blank" rel="noopener noreferrer" title="Abrir no Google Maps">📍 ' +
-          esc(place) + " ↗</a>"
-        : '<span class="invite-chip">📍 ' + esc(place) + "</span>"
-    );
-    $("#inviteMeta").innerHTML = chips.join("");
+    const metaHost = $("#inviteMeta");
+    if (metaHost) metaHost.innerHTML = "";
     const deadline = $("#inviteRsvpDeadline");
     if (deadline) deadline.textContent = meta.invite.rsvpDeadlinePrefix + " " + shortDate(meta.rsvpDeadline);
     renderParentContacts();
@@ -471,7 +457,9 @@
       '<div class="invite-picker">' +
         '<p class="invite-step-label">🔎 Digite seu nome para buscar na lista</p>' +
         '<label class="field-label invite-search">' +
-          '<input id="guestSearch" class="input" type="search" placeholder="Digite seu nome para confirmar…" autocomplete="off" aria-label="Digite seu nome para confirmar presença" />' +
+          '<span class="invite-search-ring">' +
+            '<input id="guestSearch" class="input" type="search" placeholder="Digite seu nome para confirmar…" autocomplete="off" aria-label="Digite seu nome para confirmar presença" />' +
+          "</span>" +
         "</label>" +
         '<div id="guestPickList" class="invite-guest-list"></div>' +
       "</div>";
