@@ -99,13 +99,33 @@
     giftSuggestions: Array.isArray(shared.DEFAULT_GIFTS) ? shared.DEFAULT_GIFTS : ["Visto: 6 anos", "Calço: 27"],
     invite: {
       giftLoveValue: (shared.INVITE_COPY_DEFAULTS && shared.INVITE_COPY_DEFAULTS.giftLoveValue) ||
-        "Tudo do universo Toy Story\nUniverso do Harry Potter\nBloquinhos de montar",
+        "🤠 Toy Story\n⚡ Harry Potter\n🧱 Bloquinhos de montar",
     },
   };
 
   const setText = (id, value) => {
     const node = $(id);
     if (node && value != null && String(value).trim()) node.textContent = String(value).trim();
+  };
+
+  const renderGiftLikes = (id, value) => {
+    const node = $(id);
+    if (!node || value == null) return;
+    const items = String(value)
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^[-•*]\s*/, "").trim())
+      .filter(Boolean);
+    if (!items.length) return;
+    if (node.tagName === "UL" || node.tagName === "OL") {
+      node.textContent = "";
+      items.forEach((item) => {
+        const li = document.createElement("li");
+        li.textContent = item;
+        node.appendChild(li);
+      });
+    } else {
+      node.textContent = items.join("\n");
+    }
   };
 
   // Mostra só o nome do lugar (sem o endereço completo) na linha sob a data.
@@ -137,7 +157,7 @@
     setText("giftOneValue", first.value);
     setText("giftTwoLabel", second.label);
     setText("giftTwoValue", second.value);
-    setText("giftToyValue", Object.assign({}, fallback.invite, meta.invite || {}).giftLoveValue);
+    renderGiftLikes("giftToyValue", Object.assign({}, fallback.invite, meta.invite || {}).giftLoveValue);
 
     setText("m2VenueName", shortVenue(meta.location));
 

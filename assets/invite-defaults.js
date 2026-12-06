@@ -27,7 +27,7 @@
     mapHint: "abrir mapa ↗",
     giftTitle: "Diquinha de presente",
     giftLoveLabel: "Gosto de",
-    giftLoveValue: "Tudo do universo Toy Story\nUniverso do Harry Potter\nBloquinhos de montar",
+    giftLoveValue: "🤠 Toy Story\n⚡ Harry Potter\n🧱 Bloquinhos de montar",
     deadlinePrefix: "Confirme sua presença até",
     deadlineSuffix: "💫",
     confirmLabel: "Confirmar presença",
