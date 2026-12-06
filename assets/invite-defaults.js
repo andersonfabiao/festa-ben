@@ -17,7 +17,7 @@
     openingEyebrow: "Uma mensagem especial chegou para você",
     openingTitle: "Prepare-se para uma",
     openingHighlight: "grande aventura!",
-    startLabel: "Abrir convite",
+    startLabel: "Clique para abrir o convite",
     openingSoundHint: "Ative o som para entrar na brincadeira",
     buzzSoundHint: "Toque para ativar o som e entrar na brincadeira!",
     missionText: "Você foi escolhido para esta missão!",

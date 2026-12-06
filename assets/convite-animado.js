@@ -1,6 +1,6 @@
 (async () => {
   if (window.__benInviteVersionCheck && await window.__benInviteVersionCheck) return;
-  const inviteRelease = "20261126p3";
+  const inviteRelease = "20261206p2";
   const experience = document.querySelector("#experience");
   const buzzPrelude = document.querySelector("#buzzPrelude");
   const buzzPreludeVideo = document.querySelector("#buzzPreludeVideo");
@@ -56,6 +56,8 @@
   let voicePriming = false;
   let voiceDuckActive = false;
   let themeUnlocked = false;
+  let themePendingStart = false;
+  let themeAudibleStarted = false;
   // Mixagem única para o convite animado e a confirmação: a trilha mantém
   // o mesmo nível percebido ao trocar de página.
   const themeVolume = 0.08;
@@ -79,15 +81,17 @@
     buzzPlayTimer = 0;
   };
 
-  const finishPrelude = () => {
+  const finishPrelude = ({ fromGesture = false } = {}) => {
     if (preludeFinishing || experience.classList.contains("is-prelude-complete")) return;
     preludeFinishing = true;
+    themePendingStart = true;
     clearBuzzTimers();
     experience.classList.remove("is-buzz-playing");
     if (buzzPreludeVideo) buzzPreludeVideo.pause();
+    // Inicia a música tema imediatamente após o fim da queda do Buzz.
+    startOpeningTheme({ fromGesture });
     if (reduceMotion.matches) {
       experience.classList.add("is-prelude-complete");
-      startOpeningTheme();
       return;
     }
 
@@ -97,7 +101,6 @@
     window.setTimeout(() => experience.classList.remove("is-impacting"), 860);
     window.setTimeout(() => {
       experience.classList.add("is-prelude-complete");
-      startOpeningTheme();
     }, 760);
     window.setTimeout(() => experience.classList.remove("is-prelude-transition"), 1950);
   };
@@ -183,18 +186,19 @@
         const willUnmute = buzzPreludeVideo.muted;
         buzzSoundUnlocked = willUnmute;
         buzzPreludeVideo.muted = !willUnmute;
+        ensureAudioMixer({ fromGesture: true });
+        unlockThemeOnGesture();
         if (willUnmute) buzzPreludeVideo.play().catch(() => {});
         updateBuzzSoundControl();
       });
     }
     if (buzzSkip) buzzSkip.addEventListener("click", (event) => {
       event.stopPropagation();
-      ensureAudioMixer();
-      unlockThemeOnGesture();
-      finishPrelude();
+      ensureAudioMixer({ fromGesture: true });
+      finishPrelude({ fromGesture: true });
     });
     if (buzzPrelude) buzzPrelude.addEventListener("click", () => {
-      ensureAudioMixer();
+      ensureAudioMixer({ fromGesture: true });
       unlockThemeOnGesture();
       enableBuzzSound();
     });
@@ -214,12 +218,23 @@
     }
   };
 
-  const ensureAudioMixer = () => {
+  const ensureAudioMixer = ({ fromGesture = false } = {}) => {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
+    if (!AudioContextClass) return false;
     try {
       if (!audioCtx) {
-        audioCtx = new AudioContextClass();
+        const candidate = new AudioContextClass();
+        if (candidate.state === "suspended") {
+          if (fromGesture) {
+            candidate.resume().catch(() => {});
+          } else {
+            // Não roteia o <audio> por um AudioContext suspenso fora de gesto,
+            // senão a trilha fica muda mesmo quando o autoplay nativo é permitido.
+            candidate.close?.().catch(() => {});
+            return false;
+          }
+        }
+        audioCtx = candidate;
         const themeSource = audioCtx.createMediaElementSource(audio);
         themeGain = audioCtx.createGain();
         themeGain.gain.value = currentThemeVolume;
@@ -246,23 +261,42 @@
       if (audioCtx.state === "suspended") {
         audioCtx.resume().catch(() => {});
       }
+      return !!(audioCtx && themeGain);
     } catch {
       // Fallback para controle de volume padrão caso Web Audio falhe.
+      return false;
     }
   };
 
   // Em celulares, um áudio iniciado somente depois de um temporizador pode ser
-  // bloqueado. O primeiro toque libera a trilha ainda em silêncio; ela só fica
-  // audível quando o Buzz sai da tela.
+  // bloqueado. O toque durante a queda do Buzz libera a trilha ainda em silêncio;
+  // assim que o Buzz termina de cair, ela já entra audível sem atraso.
   const unlockThemeOnGesture = () => {
-    if (!audio || !soundEnabled || themeUnlocked || !audio.paused) return;
-    ensureAudioMixer();
+    if (!audio || !soundEnabled) return;
+    if (preludeFinishing || experience.classList.contains("is-prelude-complete")) {
+      if (themePendingStart || audio.paused || !themeAudibleStarted) {
+        startOpeningTheme({ fromGesture: true });
+      }
+      return;
+    }
+    if (themeUnlocked && !audio.paused) {
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return;
+    }
+    const hasMixer = ensureAudioMixer({ fromGesture: true });
     setThemeVolume(0);
+    audio.muted = !hasMixer;
     audio.currentTime = 0;
     const attempt = audio.play();
     if (attempt?.then) {
-      attempt.then(() => { themeUnlocked = true; }).catch(() => {
+      attempt.then(() => {
+        themeUnlocked = true;
+        if (preludeFinishing || experience.classList.contains("is-prelude-complete")) {
+          startOpeningTheme({ fromGesture: false });
+        }
+      }).catch(() => {
         themeUnlocked = false;
+        audio.muted = false;
       });
     }
   };
@@ -326,7 +360,7 @@
   const unlockBenVoiceOnGesture = () => {
     if (!benVoice || voicePrimed || voicePriming || !soundEnabled) return;
     try {
-      ensureAudioMixer();
+      ensureAudioMixer({ fromGesture: true });
       if (benVoice.readyState < 2) benVoice.load();
       // Mantém o sinalizador ativo enquanto os eventos `play` atrasados são
       // processados. Assim o desbloqueio não aciona o ducking da música.
@@ -444,36 +478,48 @@
 
   const playAudio = async (restart = false) => {
     if (!soundEnabled) return;
+    ensureAudioMixer({ fromGesture: true });
+    audio.muted = false;
     if (restart) audio.currentTime = 0;
+    themePendingStart = false;
+    themeAudibleStarted = true;
     setThemeVolume(voiceDuckActive ? duckedThemeVolume : themeVolume);
     try {
-      await audio.play();
+      if (audio.paused) await audio.play();
+      themeUnlocked = true;
     } catch {
       soundEnabled = false;
       updateSoundButton();
     }
   };
 
-  startOpeningTheme = async () => {
-    if (!soundEnabled) return;
-    ensureAudioMixer();
-    audio.currentTime = 0;
-    // Começa claramente audível e chega suavemente ao volume-base.
-    const openingVolume = 0.035;
-    setThemeVolume(openingVolume);
+  startOpeningTheme = async ({ fromGesture = false } = {}) => {
+    if (!soundEnabled || !audio) return;
+    themePendingStart = true;
+    ensureAudioMixer({ fromGesture });
+    audio.muted = false;
+    const openingVolume = 0.045;
+    if (!themeAudibleStarted) {
+      audio.currentTime = 0;
+      setThemeVolume(openingVolume);
+    }
     try {
       if (audio.paused) await audio.play();
+      if (audioCtx && audioCtx.state === "suspended" && fromGesture) {
+        await audioCtx.resume().catch(() => {});
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        // Aguarda o próximo toque para retomar o AudioContext suspenso.
+        themePendingStart = true;
+        return;
+      }
       themeUnlocked = true;
-      const startedAt = performance.now();
-      const fade = (now) => {
-        if (audio.paused || !soundEnabled || voiceDuckActive) return;
-        const progress = Math.min(1, (now - startedAt) / 1250);
-        setThemeVolume(openingVolume + ((themeVolume - openingVolume) * progress));
-        if (progress < 1) requestAnimationFrame(fade);
-      };
-      requestAnimationFrame(fade);
+      themePendingStart = false;
+      themeAudibleStarted = true;
+      if (!voiceDuckActive) fadeThemeTo(themeVolume, 900);
     } catch {
-      // Celulares que bloqueiam autoplay iniciarão a música no botão Abrir convite.
+      // Celulares que bloqueiam autoplay iniciarão a música no primeiro toque seguinte.
+      themePendingStart = true;
     }
   };
 
@@ -522,23 +568,26 @@
   startButton.addEventListener("pointerdown", unlockBenVoiceOnGesture, { passive: true });
   replayButton.addEventListener("pointerdown", unlockBenVoiceOnGesture, { passive: true });
   startButton.addEventListener("click", () => {
-    ensureAudioMixer();
+    ensureAudioMixer({ fromGesture: true });
     unlockBenVoiceOnGesture();
     runAnimation({ restartAudio: false });
   });
   replayButton.addEventListener("click", () => {
-    ensureAudioMixer();
+    ensureAudioMixer({ fromGesture: true });
     unlockBenVoiceOnGesture();
     runAnimation({ restartAudio: true });
   });
   skipButton.addEventListener("click", showFinal);
 
   soundButton.addEventListener("click", () => {
-    ensureAudioMixer();
+    ensureAudioMixer({ fromGesture: true });
     soundEnabled = !soundEnabled;
     audio.muted = !soundEnabled;
     if (benVoice) benVoice.muted = !soundEnabled;
-    if (!soundEnabled) stopBenVoice({ restoreTheme: false });
+    if (!soundEnabled) {
+      themePendingStart = false;
+      stopBenVoice({ restoreTheme: false });
+    }
     updateSoundButton();
     if (soundEnabled && audio.paused) playAudio(false);
     saveAudioState();
@@ -591,7 +640,7 @@
     benVoiceCue.addEventListener("pointerdown", unlockBenVoiceOnGesture, { passive: true });
     benVoiceCue.addEventListener("click", () => {
       if (!benVoiceCue.classList.contains("needs-tap")) return;
-      ensureAudioMixer();
+      ensureAudioMixer({ fromGesture: true });
       playBenVoice();
     });
   }
@@ -635,21 +684,39 @@
     if (event.matches && experience.classList.contains("is-started")) showFinal();
   });
 
+  const detachGestureUnlock = () => {
+    document.removeEventListener("pointerdown", unlockOnFirstGesture);
+    document.removeEventListener("click", unlockOnFirstGesture);
+    document.removeEventListener("keydown", unlockOnFirstGesture);
+  };
+
   const unlockOnFirstGesture = (event) => {
-    ensureAudioMixer();
-    unlockThemeOnGesture();
+    ensureAudioMixer({ fromGesture: true });
     const target = event && event.target;
     const handledByPrelude = target && target.closest &&
       target.closest("#buzzSoundToggle, #buzzSkip");
-    if (!handledByPrelude && !preludeFinishing && buzzStarted && buzzPreludeVideo &&
-        buzzPreludeVideo.muted && !buzzPreludeVideo.ended) {
-      enableBuzzSound();
+    const preludeDone = preludeFinishing || experience.classList.contains("is-prelude-complete");
+    if (preludeDone) {
+      if (soundEnabled && (themePendingStart || audio.paused || !themeAudibleStarted)) {
+        startOpeningTheme({ fromGesture: true });
+      }
+      // Só prepara a voz do Ben depois que a abertura do Buzz termina.
+      if (experience.classList.contains("is-prelude-complete")) primeBenVoice();
+    } else {
+      unlockThemeOnGesture();
+      if (!handledByPrelude && buzzStarted && buzzPreludeVideo &&
+          buzzPreludeVideo.muted && !buzzPreludeVideo.ended) {
+        enableBuzzSound();
+      }
     }
-    // Só prepara a voz do Ben depois que a abertura do Buzz termina.
-    if (experience.classList.contains("is-prelude-complete")) primeBenVoice();
+    const mixerReady = !audioCtx || audioCtx.state === "running";
+    if (preludeDone && themeUnlocked && !themePendingStart && themeAudibleStarted && mixerReady) {
+      detachGestureUnlock();
+    }
   };
-  document.addEventListener("pointerdown", unlockOnFirstGesture, { once: true, passive: true });
-  document.addEventListener("keydown", unlockOnFirstGesture, { once: true });
+  document.addEventListener("pointerdown", unlockOnFirstGesture, { passive: true });
+  document.addEventListener("click", unlockOnFirstGesture);
+  document.addEventListener("keydown", unlockOnFirstGesture);
 
   updateSoundButton();
 })();

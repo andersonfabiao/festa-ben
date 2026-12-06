@@ -3637,7 +3637,7 @@
 
   /* ---------- Convite ---------- */
 
-  const INVITE_RELEASE = "20261126p3";
+  const INVITE_RELEASE = "20261206p2";
 
   function invitePageUrl() {
     try {
