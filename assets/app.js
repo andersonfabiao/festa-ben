@@ -77,9 +77,17 @@
   const normalizeGuestGender = core.normalizeGuestGender || ((v) => (v === "male" || v === "female" ? v : ""));
   const guestGenderStats = core.guestGenderStats || ((list) => {
     const countable = countableGuests(list);
+    const total = countable.length;
     const male = countable.filter((g) => g.gender === "male").length;
     const female = countable.filter((g) => g.gender === "female").length;
-    return { total: countable.length, male, female, uninformed: countable.length - male - female };
+    return {
+      total,
+      male,
+      female,
+      uninformed: total - male - female,
+      malePct: total > 0 ? Math.round((male / total) * 100) : 0,
+      femalePct: total > 0 ? Math.round((female / total) * 100) : 0,
+    };
   });
   const parseCsvRows = core.parseCsvRows;
   const csvKey = core.csvKey;
@@ -2081,12 +2089,12 @@
           (g.gender ? " · " + gg.label : "") +
           " · " + gs.label + "</div>" + phone + sentNote + reminderNote + notes + guardianLine + kidsLine +
           rsvpNote + rsvpMsg + "</div>" +
-        '<select class="status-select gender-select" data-guest-gender="' + esc(g.id) +
-          '" style="--sc:' + gg.color + ";--sb:" + gg.bg + '" aria-label="Gênero de ' +
-          esc(g.name) + '">' + guestGenderOptions(g.gender || "") + "</select>" +
         '<select class="status-select" data-guest-status="' + esc(g.id) +
           '" style="--sc:' + gs.color + ";--sb:" + gs.bg + '" aria-label="Confirmação de ' +
           esc(g.name) + '">' + guestStatusOptions(g.status) + "</select>" +
+        '<select class="status-select gender-select" data-guest-gender="' + esc(g.id) +
+          '" style="--sc:' + gg.color + ";--sb:" + gg.bg + '" aria-label="Gênero de ' +
+          esc(g.name) + '">' + guestGenderOptions(g.gender || "") + "</select>" +
         '<button class="icon-btn" type="button" data-guest-edit="' + esc(g.id) +
           '" aria-label="Editar ' + esc(g.name) + '" title="Editar convidado">✏️</button>' +
         '<button class="icon-btn" type="button" data-guest-link="' + esc(g.id) +
@@ -2102,26 +2110,36 @@
   function renderGuests() {
     const allGuests = state.guests;
     const guests = countableGuests(allGuests);
-    const confirmed = guests.filter((g) => g.status === "confirmed").length;
+    const confirmedList = guests.filter((g) => g.status === "confirmed");
+    const confirmed = confirmedList.length;
     const pending = guests.filter((g) => g.status === "pending").length;
     const declined = guests.filter((g) => g.status === "declined").length;
-    const children = guests.filter((g) => g.type === "child").length;
-    const adults = guests.filter((g) => g.type === "adult").length;
+    const childrenList = guests.filter((g) => g.type === "child");
+    const children = childrenList.length;
+    const adultsList = guests.filter((g) => g.type === "adult");
+    const adults = adultsList.length;
     const genderStats = guestGenderStats(allGuests);
     const inviteTargets = guests.filter((g) => phoneDigits(g.phone));
-    const invitesSent = inviteTargets.filter((g) => g.inviteSentAt).length;
+    const invitesSentList = inviteTargets.filter((g) => g.inviteSentAt);
+    const invitesSent = invitesSentList.length;
     const meta = state.meta;
 
-    const genderSummaryHtml =
-      '<div class="stat-gender-breakdown" aria-label="Distribuição por gênero">' +
-        '<div class="stat-gender-row">' +
-          '<span class="stat-gender-pill is-male"><span>Homens</span><b>' + genderStats.male + "</b></span>" +
-          '<span class="stat-gender-pill is-female"><span>Mulheres</span><b>' + genderStats.female + "</b></span>" +
-        "</div>" +
-        (genderStats.uninformed
-          ? '<span class="stat-gender-missing">' + genderStats.uninformed + " sem gênero</span>"
-          : "") +
-      "</div>";
+    const genderBreakdownHtml = (subset) => {
+      const st = guestGenderStats(subset);
+      return (
+        '<div class="stat-gender-breakdown" aria-label="Distribuição por gênero">' +
+          '<div class="stat-gender-row">' +
+            '<span class="stat-gender-pill is-male"><span>Homens</span><span class="stat-gender-val"><b>' +
+              st.male + '</b><small>' + st.malePct + "%</small></span></span>" +
+            '<span class="stat-gender-pill is-female"><span>Mulheres</span><span class="stat-gender-val"><b>' +
+              st.female + '</b><small>' + st.femalePct + "%</small></span></span>" +
+          "</div>" +
+          (st.uninformed
+            ? '<span class="stat-gender-missing">' + st.uninformed + " sem gênero</span>"
+            : "") +
+        "</div>"
+      );
+    };
 
     const progressCard = (count, max, kind) => {
       const pct = max > 0 ? Math.round((count / max) * 100) : 0;
@@ -2146,13 +2164,20 @@
     };
 
     $("#guestStats").innerHTML = [
-      { label: "Na lista", value: guests.length, note: "convidados", cls: "guest-total-card", extra: genderSummaryHtml },
+      {
+        label: "Na lista",
+        value: guests.length,
+        note: "convidados",
+        cls: "guest-total-card",
+        extra: genderBreakdownHtml(guests),
+      },
       {
         label: "Convites enviados",
         value: invitesSent,
         note: "de " + inviteTargets.length + " com telefone",
         cls: invitesSent && invitesSent === inviteTargets.length ? "good" : "",
         progress: progressCard(invitesSent, inviteTargets.length, "invite"),
+        extra: genderBreakdownHtml(invitesSentList),
       },
       {
         label: "Confirmados",
@@ -2160,6 +2185,7 @@
         note: guests.length ? Math.round((confirmed / guests.length) * 100) + "% da lista" : "—",
         cls: "good",
         progress: progressCard(confirmed, guests.length, "confirmed"),
+        extra: genderBreakdownHtml(confirmedList),
       },
       {
         label: "Crianças",
@@ -2167,6 +2193,7 @@
         note: "de " + meta.maxChildren,
         cls: "",
         progress: progressCard(children, meta.maxChildren, "limit"),
+        extra: genderBreakdownHtml(childrenList),
       },
       {
         label: "Adultos",
@@ -2174,13 +2201,14 @@
         note: "de " + meta.maxAdults,
         cls: "",
         progress: progressCard(adults, meta.maxAdults, "limit"),
+        extra: genderBreakdownHtml(adultsList),
       },
     ]
       .map(
         (c) =>
           '<div class="stat-card guest-stat ' + (c.cls || "") + '"><span class="label">' + c.label +
           '</span><span class="value">' + c.value + '</span><span class="note">' + c.note + "</span>" +
-          (c.extra || "") + (c.progress || "") + "</div>"
+          (c.progress || "") + (c.extra || "") + "</div>"
       )
       .join("");
 
@@ -3692,7 +3720,7 @@
 
   /* ---------- Convite ---------- */
 
-  const INVITE_RELEASE = "20261214p1";
+  const INVITE_RELEASE = "20261214p2";
 
   function invitePageUrl() {
     try {

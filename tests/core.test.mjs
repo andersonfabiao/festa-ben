@@ -266,7 +266,8 @@ test("normalizeGuestGender, guestGenderStats e compatibilidade de nonRsvpFingerp
     { id: "g3", name: "Lia", type: "child", gender: "female" },
     { id: "g4", name: "Lucas", type: "child" },
   ]);
-  assert.deepEqual(stats, { total: 4, male: 1, female: 2, uninformed: 1 });
+  assert.deepEqual(stats, { total: 4, male: 1, female: 2, uninformed: 1, malePct: 25, femalePct: 50 });
+  assert.deepEqual(core.guestGenderStats([]), { total: 0, male: 0, female: 0, uninformed: 0, malePct: 0, femalePct: 0 });
 
   const legacyState = {
     meta: { name: "Ben", budget: 7000 },

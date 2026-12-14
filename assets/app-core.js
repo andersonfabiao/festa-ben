@@ -44,11 +44,14 @@
       if (gender === "male") male++;
       else if (gender === "female") female++;
     });
+    const total = guests.length;
     return {
-      total: guests.length,
+      total,
       male,
       female,
-      uninformed: guests.length - male - female,
+      uninformed: total - male - female,
+      malePct: total > 0 ? Math.round((male / total) * 100) : 0,
+      femalePct: total > 0 ? Math.round((female / total) * 100) : 0,
     };
   }
 
