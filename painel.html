@@ -7,13 +7,13 @@
   <title>Ben faz 5! · Checklist Toy Story</title>
   <meta name="description" content="Checklist, orçamento e convidados do aniversário de 5 anos do Ben — tema Toy Story." />
   <meta name="theme-color" content="#8fd3ff" />
-  <meta name="app-version" content="20261206p4" />
+  <meta name="app-version" content="20261214p1" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,5 61,38 96,38 68,59 79,93 50,72 21,93 32,59 4,38 39,38' fill='%23ffc93c' stroke='%23e8453c' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <!-- Ao alterar CSS ou JS, troque o ?v= (ex.: 20261031b) para os aparelhos baixarem a versão nova. -->
-  <link rel="stylesheet" href="assets/styles.css?v=20261206p4" />
+  <link rel="stylesheet" href="assets/styles.css?v=20261214p1" />
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Ir para o conteúdo principal</a>
@@ -199,6 +199,9 @@
           <button class="filter-chip" type="button" data-guest-filter="parents">Pais</button>
           <button class="filter-chip" type="button" data-guest-filter="adult">Adultos</button>
           <button class="filter-chip" type="button" data-guest-filter="child">Crianças</button>
+          <button class="filter-chip" type="button" data-guest-filter="male">Homens</button>
+          <button class="filter-chip" type="button" data-guest-filter="female">Mulheres</button>
+          <button class="filter-chip" type="button" data-guest-filter="no_gender">Sem gênero</button>
           <button class="filter-chip" type="button" data-guest-filter="sent">Enviados</button>
           <button class="filter-chip" type="button" data-guest-filter="unsent">Não enviados</button>
           <button class="filter-chip" type="button" data-guest-filter="no_phone">Contato indefinido</button>
@@ -785,8 +788,8 @@
         <section class="import-guide" aria-labelledby="guestCsvGuideTitle">
           <h3 id="guestCsvGuideTitle">Padrão do arquivo CSV</h3>
           <p>Use ponto e vírgula entre as colunas. A primeira linha deve conter os títulos abaixo:</p>
-          <code>nome;tipo;celular;sem_telefone;parentesco;status;observacoes</code>
-          <p class="hint"><b>tipo:</b> adulto ou crianca · <b>sem_telefone:</b> sim ou não · <b>status:</b> pendente, confirmado ou nao_vai. Apenas <b>nome</b> é obrigatório. Para números de outro país, informe o código internacional, por exemplo <b>+351 912 345 678</b>.</p>
+          <code>nome;tipo;genero;celular;sem_telefone;parentesco;status;observacoes</code>
+          <p class="hint"><b>tipo:</b> adulto ou crianca · <b>genero:</b> masculino ou feminino · <b>sem_telefone:</b> sim ou não · <b>status:</b> pendente, confirmado ou nao_vai. Apenas <b>nome</b> é obrigatório. Para números de outro país, informe o código internacional, por exemplo <b>+351 912 345 678</b>.</p>
           <div class="import-guide-actions">
             <button class="btn btn-ghost btn-sm" type="button" id="downloadGuestCsvBtn">⬇️ Baixar modelo CSV</button>
             <button class="btn btn-cloud btn-sm" type="button" id="chooseGuestCsvBtn">📂 Escolher arquivo CSV</button>
@@ -872,11 +875,18 @@
         <label class="field-label">Parentesco ou como é conhecido (opcional)
           <input id="guestEditRelation" class="input" maxlength="32" placeholder="Ex.: Vovô, Tia, Padrinho" autocomplete="off" />
         </label>
-        <div class="grid-2">
+        <div class="grid-3">
           <label class="field-label">Tipo
             <select id="guestEditType" class="input">
               <option value="child">Criança</option>
               <option value="adult">Adulto</option>
+            </select>
+          </label>
+          <label class="field-label">Gênero
+            <select id="guestEditGender" class="input">
+              <option value="">Não informado</option>
+              <option value="male">Masculino</option>
+              <option value="female">Feminino</option>
             </select>
           </label>
           <label class="field-label">Confirmação
@@ -949,37 +959,11 @@
     </div>
   </div>
 
-  <div class="buzz" id="buzzRoot">
-    <button class="buzz-toggle" id="buzzToggle" type="button" aria-controls="buzzPanel" aria-expanded="false" aria-label="Abrir o assistente virtual do Ben">
-      <span class="buzz-toggle-icon" aria-hidden="true">🤖</span>
-      <span class="buzz-toggle-label">Buzz</span>
-    </button>
-
-    <div class="buzz-panel" id="buzzPanel" role="dialog" aria-labelledby="buzzTitle" aria-describedby="buzzPrivacy" hidden>
-      <header class="buzz-head">
-        <span class="buzz-avatar" aria-hidden="true">🤖</span>
-        <div class="buzz-head-text">
-          <h2 id="buzzTitle">Buzz</h2>
-          <p id="buzzPrivacy">conversa local · alterações seguem a sincronização do painel</p>
-        </div>
-        <button class="buzz-clear" id="buzzClear" type="button" title="Limpar a conversa">Limpar</button>
-        <button class="buzz-close" id="buzzClose" type="button" aria-label="Fechar o Buzz">✕</button>
-      </header>
-      <div class="buzz-messages" id="buzzMessages" role="log" aria-live="polite" aria-relevant="additions"></div>
-      <div class="buzz-suggestions" id="buzzSuggestions" hidden></div>
-      <form class="buzz-form" id="buzzForm" autocomplete="off">
-        <input class="buzz-input" id="buzzInput" type="text" maxlength="240" placeholder="Pergunte ou peça algo ao Buzz…" aria-label="Mensagem para o Buzz" />
-        <button class="buzz-send" id="buzzSend" type="submit">Enviar</button>
-      </form>
-    </div>
-  </div>
-
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/invite-defaults.js?v=20261206p4"></script>
-  <script src="assets/app-core.js?v=20261206p4"></script>
-  <script src="assets/guest-id.js?v=20261206p4"></script>
-  <script src="assets/app.js?v=20261206p4"></script>
-  <script src="assets/assistente.js?v=20261206p4"></script>
+  <script src="assets/invite-defaults.js?v=20261214p1"></script>
+  <script src="assets/app-core.js?v=20261214p1"></script>
+  <script src="assets/guest-id.js?v=20261214p1"></script>
+  <script src="assets/app.js?v=20261214p1"></script>
 </body>
 </html>

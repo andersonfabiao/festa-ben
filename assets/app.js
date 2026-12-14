@@ -38,6 +38,12 @@
     declined: { label: "Não vai", color: "#b03a33", bg: "#ffe9e7" },
   };
 
+  const GUEST_GENDER = {
+    "": { label: "Não informado", short: "Gênero", color: "#5c6b82", bg: "#eef3f8" },
+    male: { label: "Masculino", short: "Masculino", color: "#1d5fa7", bg: "#e6f2ff" },
+    female: { label: "Feminino", short: "Feminino", color: "#a62b63", bg: "#fdeaf3" },
+  };
+
   const shared = window.BenShared || {};
   const core = window.BenCore || {};
   const PARTY_LOCATION = shared.PARTY_LOCATION || "Enjoy Kids, Liv Mall Shopping — Av. Gov. Flávio Ribeiro Coutinho, 500 - Jardim Oceania, João Pessoa - PB, 58037-005";
@@ -68,6 +74,13 @@
   const displayGuestName = shared.displayGuestName;
   const isHostGuest = core.isHostGuest;
   const countableGuests = core.countableGuests;
+  const normalizeGuestGender = core.normalizeGuestGender || ((v) => (v === "male" || v === "female" ? v : ""));
+  const guestGenderStats = core.guestGenderStats || ((list) => {
+    const countable = countableGuests(list);
+    const male = countable.filter((g) => g.gender === "male").length;
+    const female = countable.filter((g) => g.gender === "female").length;
+    return { total: countable.length, male, female, uninformed: countable.length - male - female };
+  });
   const parseCsvRows = core.parseCsvRows;
   const csvKey = core.csvKey;
   const csvObjects = core.csvObjects;
@@ -368,10 +381,11 @@
   }
 
   function seedGuests() {
-    const g = (name, type, status) => ({
+    const g = (name, type, status, gender) => ({
       id: guestKey(name, type),
       name,
       type,
+      gender: normalizeGuestGender(gender),
       status,
       phone: "",
       notes: "",
@@ -383,10 +397,10 @@
       reminderSentAt: "",
     });
     return [
-      g("Tia Ana", "adult", "confirmed"),
-      g("Lucas", "child", "confirmed"),
-      g("Sofia", "child", "pending"),
-      g("Vô Carlos", "adult", "confirmed"),
+      g("Tia Ana", "adult", "confirmed", "female"),
+      g("Lucas", "child", "confirmed", "male"),
+      g("Sofia", "child", "pending", "female"),
+      g("Vô Carlos", "adult", "confirmed", "male"),
     ];
   }
 
@@ -526,6 +540,7 @@
       id,
       name,
       type,
+      gender: normalizeGuestGender(g.gender || g.genero || g.sexo || ""),
       status,
       phone: normalizePhone(g.phone || g.whatsapp || g.tel),
       noPhone: g.noPhone === true || g.semTelefone === true,
@@ -738,7 +753,7 @@
   const GUEST_VIEW_KEY = "ben-guest-view-v1";
   const GUEST_GROUPS_KEY = "ben-guest-groups-v2";
   const HIDE_VALUES_KEY = "ben-hide-values-v1";
-  const GUEST_FILTERS = ["all", "parents", "adult", "child", "sent", "unsent", "no_phone", "needs_reminder", "confirmed", "pending", "declined"];
+  const GUEST_FILTERS = ["all", "parents", "adult", "child", "male", "female", "no_gender", "sent", "unsent", "no_phone", "needs_reminder", "confirmed", "pending", "declined"];
   let guestFilter = "all";
   let guestQuery = "";
   let selectedGuestIds = new Set();
@@ -1914,15 +1929,28 @@
       .join("");
   }
 
+  function guestGenderOptions(selected) {
+    return ["", "male", "female"]
+      .map(
+        (key) =>
+          '<option value="' + key + '"' + (key === selected ? " selected" : "") + ">" +
+          GUEST_GENDER[key].short + "</option>"
+      )
+      .join("");
+  }
+
   function guestMatchesActiveFilter(g) {
     if (guestFilter === "parents" && !isHostGuest(g)) return false;
     if (guestFilter === "adult" && (g.type !== "adult" || isHostGuest(g))) return false;
     if (guestFilter === "child" && (g.type !== "child" || isHostGuest(g))) return false;
+    if (guestFilter === "male" && (isHostGuest(g) || g.gender !== "male")) return false;
+    if (guestFilter === "female" && (isHostGuest(g) || g.gender !== "female")) return false;
+    if (guestFilter === "no_gender" && (isHostGuest(g) || !!g.gender)) return false;
     if (guestFilter === "sent" && (isHostGuest(g) || !phoneDigits(g.phone) || !g.inviteSentAt)) return false;
     if (guestFilter === "unsent" && (isHostGuest(g) || !phoneDigits(g.phone) || g.inviteSentAt)) return false;
     if (guestFilter === "no_phone" && (isHostGuest(g) || !guestNeedsPhone(g))) return false;
     if (guestFilter === "needs_reminder" && (isHostGuest(g) || g.status !== "pending" || !phoneDigits(g.phone) || !g.inviteSentAt || g.reminderSentAt)) return false;
-    if (!["all", "parents", "adult", "child", "sent", "unsent", "no_phone", "needs_reminder"].includes(guestFilter) && (isHostGuest(g) || g.status !== guestFilter)) return false;
+    if (!["all", "parents", "adult", "child", "male", "female", "no_gender", "sent", "unsent", "no_phone", "needs_reminder"].includes(guestFilter) && (isHostGuest(g) || g.status !== guestFilter)) return false;
     const q = norm(guestQuery);
     return !q || norm(displayGuestName(g)).includes(q);
   }
@@ -1961,6 +1989,7 @@
   function guestRowHtml(g) {
     const guests = state.guests;
     const gs = GUEST_STATUS[g.status] || GUEST_STATUS.pending;
+    const gg = GUEST_GENDER[g.gender] || GUEST_GENDER[""];
     const link = guestInviteUrl(g);
     const rsvpNote = g.rsvpAt
       ? '<div class="guest-rsvp-time">' +
@@ -2049,8 +2078,12 @@
         '<div class="guest-avatar ' + g.type + '">' + esc(initials(g.name)) + "</div>" +
         '<div class="guest-main"><div class="guest-name' + (accompaniedBadge ? " is-accompanied" : "") + '">' + esc(displayGuestName(g)) + unlistedBadge + hostBadge + accompaniedBadge + "</div>" +
           '<div class="guest-type">' + (isHostGuest(g) ? "Pais" : g.type === "child" ? "Criança" : "Adulto") +
+          (g.gender ? " · " + gg.label : "") +
           " · " + gs.label + "</div>" + phone + sentNote + reminderNote + notes + guardianLine + kidsLine +
           rsvpNote + rsvpMsg + "</div>" +
+        '<select class="status-select gender-select" data-guest-gender="' + esc(g.id) +
+          '" style="--sc:' + gg.color + ";--sb:" + gg.bg + '" aria-label="Gênero de ' +
+          esc(g.name) + '">' + guestGenderOptions(g.gender || "") + "</select>" +
         '<select class="status-select" data-guest-status="' + esc(g.id) +
           '" style="--sc:' + gs.color + ";--sb:" + gs.bg + '" aria-label="Confirmação de ' +
           esc(g.name) + '">' + guestStatusOptions(g.status) + "</select>" +
@@ -2074,9 +2107,21 @@
     const declined = guests.filter((g) => g.status === "declined").length;
     const children = guests.filter((g) => g.type === "child").length;
     const adults = guests.filter((g) => g.type === "adult").length;
+    const genderStats = guestGenderStats(allGuests);
     const inviteTargets = guests.filter((g) => phoneDigits(g.phone));
     const invitesSent = inviteTargets.filter((g) => g.inviteSentAt).length;
     const meta = state.meta;
+
+    const genderSummaryHtml =
+      '<div class="stat-gender-breakdown" aria-label="Distribuição por gênero">' +
+        '<div class="stat-gender-row">' +
+          '<span class="stat-gender-pill is-male"><span>Homens</span><b>' + genderStats.male + "</b></span>" +
+          '<span class="stat-gender-pill is-female"><span>Mulheres</span><b>' + genderStats.female + "</b></span>" +
+        "</div>" +
+        (genderStats.uninformed
+          ? '<span class="stat-gender-missing">' + genderStats.uninformed + " sem gênero</span>"
+          : "") +
+      "</div>";
 
     const progressCard = (count, max, kind) => {
       const pct = max > 0 ? Math.round((count / max) * 100) : 0;
@@ -2101,7 +2146,7 @@
     };
 
     $("#guestStats").innerHTML = [
-      { label: "Na lista", value: guests.length, note: "convidados", cls: "" },
+      { label: "Na lista", value: guests.length, note: "convidados", cls: "guest-total-card", extra: genderSummaryHtml },
       {
         label: "Convites enviados",
         value: invitesSent,
@@ -2135,7 +2180,7 @@
         (c) =>
           '<div class="stat-card guest-stat ' + (c.cls || "") + '"><span class="label">' + c.label +
           '</span><span class="value">' + c.value + '</span><span class="note">' + c.note + "</span>" +
-          (c.progress || "") + "</div>"
+          (c.extra || "") + (c.progress || "") + "</div>"
       )
       .join("");
 
@@ -2177,6 +2222,9 @@
       parents: allGuests.filter(isHostGuest).length,
       adult: allGuests.filter((g) => g.type === "adult" && !isHostGuest(g)).length,
       child: allGuests.filter((g) => g.type === "child" && !isHostGuest(g)).length,
+      male: genderStats.male,
+      female: genderStats.female,
+      no_gender: genderStats.uninformed,
       sent: guests.filter((g) => phoneDigits(g.phone) && g.inviteSentAt).length,
       unsent: guests.filter((g) => phoneDigits(g.phone) && !g.inviteSentAt).length,
       no_phone: guests.filter(guestNeedsPhone).length,
@@ -2190,6 +2238,9 @@
       parents: "Pais",
       adult: "Adultos",
       child: "Crianças",
+      male: "Homens",
+      female: "Mulheres",
+      no_gender: "Sem gênero",
       sent: "Enviados",
       unsent: "Não enviados",
       no_phone: "Contato indefinido",
@@ -3226,6 +3277,7 @@
       name: "",
       relation: "",
       type: "adult",
+      gender: "",
       status: "pending",
       phone: "",
       noPhone: false,
@@ -3237,6 +3289,7 @@
     $("#guestEditName").value = draft.name;
     $("#guestEditRelation").value = draft.relation || "";
     $("#guestEditType").value = draft.type;
+    $("#guestEditGender").value = draft.gender || "";
     $("#guestEditStatus").value = draft.status;
     $("#guestEditPhone").value = draft.phone || "";
     $("#guestEditNoPhone").checked = draft.noPhone === true;
@@ -3273,6 +3326,7 @@
       return;
     }
     const type = $("#guestEditType").value === "adult" ? "adult" : "child";
+    const gender = normalizeGuestGender($("#guestEditGender").value);
     const status = GUEST_STATUS[$("#guestEditStatus").value]
       ? $("#guestEditStatus").value
       : "pending";
@@ -3302,7 +3356,7 @@
     let guest = existing;
     if (!guest) {
       const usedIds = new Set(state.guests.map((g) => g.id));
-      guest = makeGuestRecord({ name, type, status }, usedIds);
+      guest = makeGuestRecord({ name, type, gender, status }, usedIds);
       if (!guest) return;
       state.guests.push(guest);
       reviveGuest(guest.id);
@@ -3317,6 +3371,7 @@
     guest.name = name;
     guest.relation = String($("#guestEditRelation").value || "").trim().slice(0, 32);
     guest.type = type;
+    guest.gender = gender;
     guest.status = status;
     if ((isNew && status !== "pending") || (!isNew && status !== prevStatus)) {
       guest.rsvpAt = nowISO();
@@ -3637,7 +3692,7 @@
 
   /* ---------- Convite ---------- */
 
-  const INVITE_RELEASE = "20261206p4";
+  const INVITE_RELEASE = "20261214p1";
 
   function invitePageUrl() {
     try {
@@ -4066,6 +4121,7 @@
               id: o.id ? String(o.id).slice(0, 40) : "",
               name: cleanGuestName(o.name || o.nome),
               type: parseGuestType(o.type || o.tipo, "adult"),
+              gender: normalizeGuestGender(o.gender || o.genero || o.sexo || ""),
               status: parseGuestStatus(o.status || o.confirmacao),
               phone: o.phone || o.whatsapp || o.tel || "",
               noPhone: o.noPhone === true || o.semTelefone === true,
@@ -4089,6 +4145,7 @@
       const guests = csvRows.map((row) => ({
         name: cleanGuestName(row.nome || row.name || row.convidado),
         type: parseGuestType(row.tipo || row.type, "adult"),
+        gender: normalizeGuestGender(row.genero || row.sexo || row.gender || ""),
         status: parseGuestStatus(row.status || row.confirmacao),
         phone: row.celular || row.telefone || row.whatsapp || row.phone || "",
         noPhone: /^(?:1|sim|s|true|x)$/i.test(String(row.sem_telefone || row.nao_possui_telefone || "").trim()),
@@ -4860,6 +4917,20 @@
         renderGuests();
         return;
       }
+      const genderSelect = event.target.closest("[data-guest-gender]");
+      if (genderSelect) {
+        const guest = state.guests.find((g) => g.id === genderSelect.dataset.guestGender);
+        if (!guest) return;
+        guest.gender = normalizeGuestGender(genderSelect.value);
+        addActivity(
+          "guest",
+          displayGuestName(guest) + ": gênero " + (GUEST_GENDER[guest.gender] || GUEST_GENDER[""]).label.toLowerCase()
+        );
+        touch();
+        renderGuests();
+        renderCloudBar();
+        return;
+      }
       const select = event.target.closest("[data-guest-status]");
       if (!select) return;
       const guest = state.guests.find((g) => g.id === select.dataset.guestStatus);
@@ -5006,9 +5077,9 @@
     $("#downloadGuestCsvBtn").addEventListener("click", () => downloadCsvTemplate(
       "modelo-convidados-ben.csv",
       [
-        "nome;tipo;celular;sem_telefone;parentesco;status;observacoes",
-        "Maria Silva;adulto;5511999999999;não;Tia;pendente;",
-        "João Silva;crianca;;sim;Primo;confirmado;Alergia a amendoim",
+        "nome;tipo;genero;celular;sem_telefone;parentesco;status;observacoes",
+        "Maria Silva;adulto;feminino;5511999999999;não;Tia;pendente;",
+        "João Silva;crianca;masculino;;sim;Primo;confirmado;Alergia a amendoim",
       ]
     ));
     $("#guestImportFile").addEventListener("change", (event) => {
@@ -5220,431 +5291,6 @@
       if (guestsView && !guestsView.hidden) refreshGuestResponses();
     });
   }
-
-  /* ---------- API do assistente local (Buzz) ---------- */
-  /* O assistente conversa apenas neste navegador. Ele usa as mesmas regras
-     de dados do painel e nunca envia nada para fora. */
-
-  let assistantUndo = null;
-  let assistantUndoStamp = "";
-
-  function setAssistantUndo(before) {
-    assistantUndo = before;
-    assistantUndoStamp = state.updatedAt;
-  }
-
-  function assistantClone(value) {
-    return JSON.parse(JSON.stringify(value));
-  }
-
-  function assistantScore(value, query) {
-    const text = norm(value);
-    const q = norm(query);
-    if (!text || !q) return 0;
-    if (text === q) return 100;
-    if (text.startsWith(q)) return 80 + Math.min(10, q.length);
-    if (text.includes(q)) return 60 + Math.min(10, q.length);
-    const tokens = q.split(/\s+/).filter((token) => token.length > 1);
-    if (!tokens.length) return 0;
-    const hits = tokens.filter((token) => text.includes(token)).length;
-    return hits ? 20 + Math.round((40 * hits) / tokens.length) : 0;
-  }
-
-  function assistantSnapshot() {
-    return {
-      meta: assistantClone(state.meta),
-      guests: state.guests.map((guest) => assistantClone(guest)),
-      items: state.items.map((item) => assistantClone(item)),
-    };
-  }
-
-  function assistantStats() {
-    const countable = countableGuests(state.guests);
-    const s = summary();
-    const today = todayISO();
-    return {
-      guests: {
-        total: countable.length,
-        adults: countable.filter((guest) => guest.type === "adult").length,
-        children: countable.filter((guest) => guest.type === "child").length,
-        confirmed: countable.filter((guest) => guest.status === "confirmed").length,
-        pending: countable.filter((guest) => guest.status === "pending").length,
-        declined: countable.filter((guest) => guest.status === "declined").length,
-        parents: state.guests.filter(isHostGuest).length,
-        withPhone: countable.filter((guest) => phoneDigits(guest.phone)).length,
-        invitesSent: countable.filter((guest) => guest.inviteSentAt).length,
-      },
-      checklist: {
-        total: s.total,
-        done: s.done,
-        pct: s.pct,
-        doing: state.items.filter((item) => item.status === "doing").length,
-        contracted: state.items.filter((item) => item.status === "contracted").length,
-        todo: state.items.filter((item) => item.status === "todo").length,
-        overdue: state.items.filter(
-          (item) => item.status !== "done" && item.due && item.due < today
-        ).length,
-      },
-      budget: {
-        budget: s.budget,
-        previsto: s.previsto,
-        pago: s.pago,
-        contratado: s.contratado,
-        aPagar: s.aPagar,
-        saldo: s.saldo,
-        saldoPrevisto: s.saldoPrevisto,
-      },
-    };
-  }
-
-  function assistantFindGuests(query) {
-    return state.guests
-      .map((guest) => ({
-        guest,
-        score: Math.max(
-          assistantScore(guest.name, query),
-          assistantScore(displayGuestName(guest), query),
-          assistantScore(guest.relation, query)
-        ),
-      }))
-      .filter((entry) => entry.score > 0)
-      .sort((a, b) => b.score - a.score || a.guest.name.localeCompare(b.guest.name, "pt-BR"))
-      .slice(0, 8)
-      .map((entry) => ({ guest: assistantClone(entry.guest), score: entry.score }));
-  }
-
-  function assistantFindItems(query) {
-    return state.items
-      .map((item) => ({ item, score: assistantScore(item.title, query) }))
-      .filter((entry) => entry.score > 0)
-      .sort((a, b) => b.score - a.score || a.item.title.localeCompare(b.item.title, "pt-BR"))
-      .slice(0, 8)
-      .map((entry) => ({ item: assistantClone(entry.item), score: entry.score }));
-  }
-
-  function assistantRevealGuest(id) {
-    const guest = guestById(id);
-    if (!guest) return { ok: false, error: "Convidado não encontrado." };
-    guestFilter = "all";
-    guestQuery = "";
-    saveGuestView();
-    const group = isHostGuest(guest) ? "parents" : guest.type === "child" ? "child" : "adult";
-    collapsedGuestGroups.delete(group);
-    saveGuestGroupsCollapsed();
-    const search = $("#guestSearch");
-    if (search) search.value = "";
-    showView("guests");
-    return { ok: true };
-  }
-
-  function assistantAddGuest(raw) {
-    const input = raw && typeof raw === "object" ? raw : {};
-    const name = cleanGuestName(input.name || "");
-    if (!name) return { ok: false, error: "Qual é o nome do convidado?" };
-    const type = input.type === "child" ? "child" : "adult";
-    const duplicate = state.guests.find(
-      (guest) => norm(guest.name) === norm(name) && guest.type === type
-    );
-    if (duplicate) {
-      return {
-        ok: false,
-        error:
-          '"' +
-          duplicate.name +
-          '" já está na lista como ' +
-          (type === "child" ? "criança" : "adulto") +
-          ".",
-        guest: assistantClone(duplicate),
-      };
-    }
-
-    const guardianIds = (Array.isArray(input.guardians) ? input.guardians : [])
-      .map(String)
-      .filter((id) => state.guests.some((guest) => guest.id === id && guest.type === "adult"));
-    const usedIds = new Set(state.guests.map((guest) => guest.id));
-    const record = makeGuestRecord(
-      {
-        name,
-        type,
-        status: GUEST_STATUS[input.status] ? input.status : "pending",
-        relation: input.relation || "",
-        phone: input.phone || "",
-        notes: input.notes || "",
-        guardians: guardianIds,
-      },
-      usedIds
-    );
-    if (!record) return { ok: false, error: "Não consegui criar este convidado." };
-
-    const before = JSON.stringify(state);
-    reviveGuest(record.id);
-    state.guests.push(record);
-    state.guests = normalizeGuestList(state.guests);
-    const saved = state.guests.find((guest) => guest.id === record.id) || record;
-    addActivity("guest", "Convidado adicionado: " + displayGuestName(saved));
-    touch();
-    renderAll();
-    setAssistantUndo(before);
-    return { ok: true, guest: assistantClone(saved) };
-  }
-
-  function assistantSetGuestStatus(id, status) {
-    const guest = guestById(id);
-    if (!guest) return { ok: false, error: "Convidado não encontrado." };
-    if (!GUEST_STATUS[status]) return { ok: false, error: "Status de convidado inválido." };
-
-    const before = JSON.stringify(state);
-    if (!applyGuardianStatusChange(guest, status)) {
-      return { ok: false, error: "Alteração cancelada para revisar as crianças vinculadas." };
-    }
-    guest.rsvpAt = nowISO();
-    guest.rsvpSource = "owner";
-    addActivity(
-      "rsvp",
-      displayGuestName(guest) + ": " + (GUEST_STATUS[status] || GUEST_STATUS.pending).label
-    );
-    touch();
-    renderAll();
-    setAssistantUndo(before);
-    return { ok: true, guest: assistantClone(guest) };
-  }
-
-  function assistantRemoveGuest(id) {
-    const guest = guestById(id);
-    if (!guest) return { ok: false, error: "Convidado não encontrado." };
-
-    const before = JSON.stringify(state);
-    const name = displayGuestName(guest);
-    state.guests = state.guests.filter((candidate) => candidate.id !== guest.id);
-    state.guests.forEach((candidate) => {
-      if (candidate.type === "child" && Array.isArray(candidate.guardians)) {
-        candidate.guardians = candidate.guardians.filter((guardianId) => guardianId !== guest.id);
-      }
-    });
-    markGuestDeleted(guest.id);
-    addActivity("guest", "Convidado removido: " + name);
-    touch();
-    renderAll();
-    setAssistantUndo(before);
-    return { ok: true, guest: assistantClone(guest) };
-  }
-
-  function assistantAddItem(raw) {
-    const input = raw && typeof raw === "object" ? raw : {};
-    const title = String(input.title || "").replace(/\s+/g, " ").trim().slice(0, 140);
-    if (!title) return { ok: false, error: "Qual é o nome do item?" };
-
-    const stage = STAGES.some((candidate) => candidate.id === input.stage)
-      ? input.stage
-      : "planejamento";
-    const status = STATUS[input.status] ? input.status : "todo";
-    const quantity = Math.max(0.01, Number(input.quantity) || 1);
-    let unitPrice = parseMoney(input.unitPrice);
-    let cost = parseMoney(input.cost);
-    if (!cost && unitPrice) cost = Math.round(quantity * unitPrice * 100) / 100;
-    if (cost && !unitPrice) unitPrice = Math.round((cost / quantity) * 100) / 100;
-    const unit = ["un.", "pacote", "caixa", "cento", "pessoa", "kg", "litro"].includes(input.unit)
-      ? input.unit
-      : "un.";
-    const subtasks = (Array.isArray(input.subtasks) ? input.subtasks : [])
-      .map((subtask) =>
-        typeof subtask === "string"
-          ? { id: uid(), title: subtask.trim().slice(0, 160), done: false }
-          : subtask
-      )
-      .filter((subtask) => subtask && String(subtask.title || "").trim())
-      .map((subtask) => ({
-        id: String(subtask.id || uid()),
-        title: String(subtask.title).trim().slice(0, 160),
-        done: subtask.done === true,
-        quantity: Math.max(0.01, Number(subtask.quantity) || 1),
-        unit: ["un.", "pacote", "caixa", "cento", "pessoa", "kg", "litro"].includes(subtask.unit) ? subtask.unit : "un.",
-        unitPrice: parseMoney(subtask.unitPrice),
-        cost: Math.round(Math.max(0.01, Number(subtask.quantity) || 1) * parseMoney(subtask.unitPrice) * 100) / 100,
-      }));
-
-    const composedCost = subtasks.reduce((sum, subtask) => sum + subtask.cost, 0);
-    if (composedCost > 0) cost = composedCost;
-    const shipping = parseMoney(input.shipping);
-    const surcharge = parseMoney(input.surcharge);
-    const discount = parseMoney(input.discount);
-    cost = Math.max(0, Math.round((cost + shipping + surcharge - discount) * 100) / 100);
-
-    const before = JSON.stringify(state);
-    const item = {
-      id: uid(),
-      title,
-      stage,
-      status,
-      quantity,
-      unit,
-      unitPrice,
-      cost,
-      paid: 0,
-      payments: [],
-      supplier: String(input.supplier || "").trim().slice(0, 120),
-      supplierPhone: normalizePhone(input.supplierPhone || ""),
-      supplierInstagram: instagramHandle(input.supplierInstagram || ""),
-      shipping,
-      surcharge,
-      discount,
-      orderNumber: String(input.orderNumber || "").trim().slice(0, 80),
-      deliveryDate: /^\d{4}-\d{2}-\d{2}$/.test(input.deliveryDate) ? input.deliveryDate : "",
-      deliveryStatus: ["ordered", "production", "shipped", "delivered"].includes(input.deliveryStatus) ? input.deliveryStatus : "",
-      due: /^\d{4}-\d{2}-\d{2}$/.test(input.due) ? input.due : "",
-      link: "",
-      notes: String(input.notes || "").slice(0, 1000),
-      subtasks,
-      createdAt: nowISO(),
-    };
-    state.items.push(item);
-    addActivity("update", "Item adicionado: " + title);
-    touch();
-    renderAll();
-    setAssistantUndo(before);
-    return { ok: true, item: assistantClone(item) };
-  }
-
-  function assistantSetItemStatus(id, status) {
-    const item = state.items.find((candidate) => candidate.id === id);
-    if (!item) return { ok: false, error: "Item não encontrado." };
-    if (!STATUS[status]) return { ok: false, error: "Status de item inválido." };
-
-    const before = JSON.stringify(state);
-    item.status = status;
-    addActivity(
-      "update",
-      (status === "done" ? "Item concluído: " : "Status atualizado: ") +
-        item.title +
-        " — " +
-        STATUS[status].label
-    );
-    touch();
-    renderAll();
-    setAssistantUndo(before);
-    return { ok: true, item: assistantClone(item) };
-  }
-
-  function assistantAddSubtask(itemId, title) {
-    const item = state.items.find((candidate) => candidate.id === itemId);
-    if (!item) return { ok: false, error: "Item não encontrado." };
-    const cleanTitle = String(title || "").replace(/\s+/g, " ").trim().slice(0, 160);
-    if (!cleanTitle) return { ok: false, error: "Qual é o nome do subitem?" };
-    if (!Array.isArray(item.subtasks)) item.subtasks = [];
-
-    const before = JSON.stringify(state);
-    const subtask = { id: uid(), title: cleanTitle, quantity: 1, unit: "un.", unitPrice: 0, cost: 0, done: false };
-    item.subtasks.push(subtask);
-    addActivity("update", "Subitem adicionado em " + item.title + ": " + cleanTitle);
-    touch();
-    renderAll();
-    setAssistantUndo(before);
-    return { ok: true, item: assistantClone(item), subtask: assistantClone(subtask) };
-  }
-
-  function assistantSetSubtaskStatus(itemId, subtaskId, done) {
-    const item = state.items.find((candidate) => candidate.id === itemId);
-    const subtask =
-      item && Array.isArray(item.subtasks)
-        ? item.subtasks.find((candidate) => candidate.id === subtaskId)
-        : null;
-    if (!item || !subtask) return { ok: false, error: "Subitem não encontrado." };
-
-    const before = JSON.stringify(state);
-    subtask.done = done === true;
-    addActivity(
-      "update",
-      (subtask.done ? "Subitem concluído: " : "Subitem reaberto: ") +
-        subtask.title +
-        " (" +
-        item.title +
-        ")"
-    );
-    touch();
-    renderAll();
-    setAssistantUndo(before);
-    return { ok: true, item: assistantClone(item), subtask: assistantClone(subtask) };
-  }
-
-  function assistantRemoveItem(id) {
-    const item = state.items.find((candidate) => candidate.id === id);
-    if (!item) return { ok: false, error: "Item não encontrado." };
-
-    const before = JSON.stringify(state);
-    state.items = state.items.filter((candidate) => candidate.id !== id);
-    addActivity("update", "Item excluído: " + item.title);
-    touch();
-    renderAll();
-    setAssistantUndo(before);
-    return { ok: true, item: assistantClone(item) };
-  }
-
-  function assistantSetBudget(value) {
-    const before = JSON.stringify(state);
-    state.meta.budget = parseMoney(value);
-    addActivity("update", "Orçamento atualizado: " + money(state.meta.budget));
-    touch();
-    renderAll();
-    setAssistantUndo(before);
-    return { ok: true, budget: state.meta.budget };
-  }
-
-  function assistantRestoreUndo() {
-    if (!assistantUndo) return { ok: false, error: "Não há nenhuma alteração do Buzz para desfazer." };
-    if (assistantUndoStamp && state.updatedAt !== assistantUndoStamp) {
-      assistantUndo = null;
-      assistantUndoStamp = "";
-      return { ok: false, error: "Houve alterações manuais após a ação do Buzz; desfazer foi desativado para não apagar suas edições." };
-    }
-    let restored;
-    try {
-      restored = normalizeState(JSON.parse(assistantUndo));
-    } catch (e) {
-      restored = null;
-    }
-    if (!restored) return { ok: false, error: "Não consegui desfazer esta alteração." };
-    state = restored;
-    assistantUndo = null;
-    assistantUndoStamp = "";
-    touch();
-    renderAll();
-    return { ok: true };
-  }
-
-  window.BenApp = {
-    version: "1.0",
-    snapshot: assistantSnapshot,
-    stats: assistantStats,
-    findGuests: assistantFindGuests,
-    findItems: assistantFindItems,
-    revealGuest: assistantRevealGuest,
-    stages: () => stageList().map((stage) => ({ id: stage.id, name: stage.name, icon: stage.icon })),
-    addGuest: assistantAddGuest,
-    setGuestStatus: assistantSetGuestStatus,
-    removeGuest: assistantRemoveGuest,
-    addItem: assistantAddItem,
-    setItemStatus: assistantSetItemStatus,
-    addSubtask: assistantAddSubtask,
-    setSubtaskStatus: assistantSetSubtaskStatus,
-    removeItem: assistantRemoveItem,
-    setBudget: assistantSetBudget,
-    showView: (name) => {
-      showView(name);
-      return { ok: true };
-    },
-    canUndo: () => !!assistantUndo && (!assistantUndoStamp || state.updatedAt === assistantUndoStamp),
-    undo: assistantRestoreUndo,
-    cloudStatus: () => ({
-      configured: hasCloud(),
-      phase: cloudPhase,
-      error: cloudError,
-      pending: !!cloud.pending,
-      lastSync: cloud.lastSync || "",
-    }),
-    saveCloud: (opts) => saveCloud(opts),
-    pullCloud: (opts) => pullCloud(opts),
-    refreshResponses: () => refreshGuestResponses({ manual: true }),
-  };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);

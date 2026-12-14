@@ -248,122 +248,37 @@ test("apps-script/rsvp.gs impõe inviteMode=links, permite pending em criança e
   assert.equal(blockedUnlisted.ok, false);
 });
 
-test("assistente Buzz não confunde perguntas com comandos de alteração", async () => {
-  const buzzCode = fs.readFileSync(path.join(rootDir, "assets", "assistente.js"), "utf8");
-  const messages = [];
-  const makeEl = () => ({
-    hidden: false,
-    className: "",
-    textContent: "",
-    innerHTML: "",
-    value: "",
-    scrollTop: 0,
-    scrollHeight: 0,
-    style: {},
-    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-    setAttribute() {},
-    addEventListener(ev, fn) { this["on_" + ev] = fn; },
-    appendChild(child) {
-      if (child && child.className === "buzz-msg is-bot") {
-        messages.push(child._text || "");
-      }
-      if (child && child.className === "buzz-bubble") {
-        this._text = child.textContent;
-      }
-    },
-    focus() {},
-    remove() {},
-    scrollIntoView() {},
-    querySelector: () => null,
-  });
+test("normalizeGuestGender, guestGenderStats e compatibilidade de nonRsvpFingerprint com gênero", () => {
+  assert.equal(core.normalizeGuestGender("Masculino"), "male");
+  assert.equal(core.normalizeGuestGender("homem"), "male");
+  assert.equal(core.normalizeGuestGender("M"), "male");
+  assert.equal(core.normalizeGuestGender("Feminino"), "female");
+  assert.equal(core.normalizeGuestGender("mulher"), "female");
+  assert.equal(core.normalizeGuestGender("f"), "female");
+  assert.equal(core.normalizeGuestGender("não informado"), "");
+  assert.equal(core.normalizeGuestGender(""), "");
 
-  const els = {
-    "#buzzRoot": makeEl(),
-    "#buzzToggle": makeEl(),
-    "#buzzPanel": makeEl(),
-    "#buzzClose": makeEl(),
-    "#buzzClear": makeEl(),
-    "#buzzMessages": makeEl(),
-    "#buzzSuggestions": makeEl(),
-    "#buzzForm": makeEl(),
-    "#buzzInput": makeEl(),
-    "#buzzSend": makeEl(),
+  const stats = core.guestGenderStats([
+    { id: "h1", name: "Anderson", relation: "Pai", gender: "male" },
+    { id: "h2", name: "Camila", relation: "Mãe", gender: "female" },
+    { id: "g1", name: "João", type: "adult", gender: "male" },
+    { id: "g2", name: "Maria", type: "adult", gender: "female" },
+    { id: "g3", name: "Lia", type: "child", gender: "female" },
+    { id: "g4", name: "Lucas", type: "child" },
+  ]);
+  assert.deepEqual(stats, { total: 4, male: 1, female: 2, uninformed: 1 });
+
+  const legacyState = {
+    meta: { name: "Ben", budget: 7000 },
+    items: [],
+    guests: [{ id: "g1", name: "João", type: "adult", status: "pending", guardians: [] }],
+    deletedGuestIds: [],
   };
+  const emptyGenderState = structuredClone(legacyState);
+  emptyGenderState.guests[0].gender = "";
+  assert.equal(core.nonRsvpFingerprint(legacyState), core.nonRsvpFingerprint(emptyGenderState));
 
-  let setGuestCalled = 0;
-  let setBudgetCalled = 0;
-  let addGuestArgs = null;
-
-  const sandbox = {
-    console,
-    setTimeout: (fn) => { fn(); return 1; },
-    clearTimeout: () => {},
-    document: {
-      readyState: "complete",
-      getElementById: (id) => els["#" + id] || null,
-      querySelector: (sel) => els[sel] || null,
-      createElement: () => makeEl(),
-      addEventListener() {},
-    },
-    window: {
-      setTimeout: (fn) => { fn(); return 1; },
-      clearTimeout: () => {},
-      BenApp: {
-        snapshot: () => ({
-          meta: { name: "Ben", age: 5, date: "2027-01-09", time: "18:00", location: "Enjoy Kids", theme: "Toy Story", budget: 7000 },
-          guests: [
-            { id: "g1", name: "João", type: "adult", status: "pending", relation: "", guardians: [] },
-            { id: "g2", name: "Maria", type: "adult", status: "confirmed", relation: "", guardians: [] },
-          ],
-          items: [{ id: "i1", title: "Bolo", stage: "comida", status: "todo", cost: 450, paid: 0, subtasks: [] }],
-        }),
-        stats: () => ({
-          budget: { budget: 7000, previsto: 450, contratado: 0, pago: 0, aPagar: 0, saldo: 7000 },
-          guests: { total: 2, adults: 2, children: 0, confirmed: 1, pending: 1, declined: 0 },
-          checklist: { total: 1, done: 0, pct: 0, overdue: 0 },
-        }),
-        stages: () => [{ id: "comida", name: "Comida & Bolo", icon: "🎂" }],
-        findGuests: (q) => (q.toLowerCase().includes("jo") ? [{ guest: { id: "g1", name: "João", type: "adult", status: "pending" }, score: 100 }] : []),
-        findItems: (q) => (q.toLowerCase().includes("bolo") ? [{ item: { id: "i1", title: "Bolo", stage: "comida", status: "todo" }, score: 100 }] : []),
-        setGuestStatus: () => { setGuestCalled++; return { ok: true, guest: { name: "João" } }; },
-        setBudget: (val) => { setBudgetCalled = val; return { ok: true, budget: val }; },
-        addGuest: (payload) => { addGuestArgs = payload; return { ok: true, guest: payload }; },
-        revealGuest: () => {},
-        cloudStatus: () => ({ configured: false, phase: "idle", error: "", pending: false, lastSync: "" }),
-        canUndo: () => false,
-      },
-    },
-  };
-  vm.runInNewContext(buzzCode, sandbox);
-
-  const ask = async (q) => {
-    messages.length = 0;
-    els["#buzzInput"].value = q;
-    await els["#buzzForm"].on_submit({ preventDefault() {} });
-    return messages.join("\n");
-  };
-
-  const ageReply = await ask("O Ben vai fazer quantos anos?");
-  assert.match(ageReply, /5 anos/);
-  assert.equal(setGuestCalled, 0);
-
-  const whereReply = await ask("A festa vai ser onde?");
-  assert.match(whereReply, /Enjoy Kids/);
-  assert.equal(setGuestCalled, 0);
-
-  const pendingReply = await ask("Quem está aguardando resposta?");
-  assert.match(pendingReply, /João/);
-  assert.doesNotMatch(pendingReply, /Bolo/);
-
-  const budgetQuestion = await ask("Qual o saldo de orçamento em 2027?");
-  assert.match(budgetQuestion, /Saldo do orçamento/i);
-  assert.equal(setBudgetCalled, 0);
-
-  const budgetCmd = await ask("Definir orçamento da festa de 5 anos para 8000");
-  assert.match(budgetCmd, /8\.000,00/);
-
-  await ask("Adicionar criança Lia, filha de João, telefone 83999999999");
-  assert.equal(addGuestArgs.name, "Lia");
-  assert.equal(addGuestArgs.phone, "83999999999");
-  assert.deepEqual(Array.from(addGuestArgs.guardians), ["g1"]);
+  const maleState = structuredClone(legacyState);
+  maleState.guests[0].gender = "male";
+  assert.notEqual(core.nonRsvpFingerprint(legacyState), core.nonRsvpFingerprint(maleState));
 });

@@ -9,7 +9,7 @@ Projeto com duas áreas: convite público para os convidados e painel de organiz
 - **Status por item** — a fazer, em andamento, contratado e concluído, com checkbox para marcar rápido.
 - **Valores** — custo previsto, valor já pago, fornecedor, link, data limite e observações.
 - **Orçamento** — total, previsto, contratado, pago, a pagar e saldo; gráfico de gastos por etapa e tabela completa.
-- **Convidados** — lista com criança/adulto, confirmação de presença, parentesco/apelido opcional (ex.: “Vovô Tito”), WhatsApp, observações e vínculo de cada criança com um ou mais adultos responsáveis. O parentesco aparece na busca e na saudação do convite. A lista vem agrupada em **Adultos** e **Crianças**, sempre em ordem **A–Z**, com filtros e busca por nome; clique no título de cada grupo para recolher ou expandir (a escolha fica salva no aparelho). Convidados com parentesco **Pai** ou **Mãe** aparecem na lista com o selo **Anfitrião**, mas não entram nas contagens, nos limites nem no resumo em PDF. Importação de lista em `.txt`, `.csv` ou `.json`.
+- **Convidados** — lista com criança/adulto, gênero (masculino/feminino, com contagem de homens e mulheres no card da quantidade de convidados), confirmação de presença, parentesco/apelido opcional (ex.: “Vovô Tito”), WhatsApp, observações e vínculo de cada criança com um ou mais adultos responsáveis. O parentesco aparece na busca e na saudação do convite. A lista vem agrupada em **Adultos** e **Crianças**, sempre em ordem **A–Z**, com filtros e busca por nome; clique no título de cada grupo para recolher ou expandir (a escolha fica salva no aparelho). Convidados com parentesco **Pai** ou **Mãe** aparecem na lista com o selo **Anfitrião**, mas não entram nas contagens, nos limites nem no resumo em PDF. Importação de lista em `.txt`, `.csv` ou `.json`.
 - **WhatsApp do convidado** — o telefone é formatado sozinho (`(83) 99999-9999`) e validado ao salvar (DDD + 10 ou 11 dígitos). Em cada convidado com número aparecem dois atalhos: **WhatsApp ↗** (abre a conversa) e **Enviar convite ↗** (abre o WhatsApp com somente o link individual do convite animado).
 - **Página de confirmação** — página responsiva acessada pelo link enviado junto ao convite oficial. Mostra um resumo da festa e leva o convidado diretamente à busca do nome e aos botões **Vou comemorar** / **Não poderei ir**, com recado opcional. A página respeita a preferência do aparelho por menos movimento e não mostra a lista completa: os nomes aparecem só depois de digitar 3 letras (ou use somente links individuais). Adultos veem as crianças vinculadas para confirmar junto. A resposta cai direto na lista de convidados e, ao confirmar, estrelas sobem pela tela em comemoração.
 - **Convite oficial animado** — experiência separada em `convite-animado.html`, com identidade **Ben Story**, personagens, envelope animado, sugestões de presente e música iniciada assim que o navegador permite (a abertura do Buzz já tenta sair com som e a música entra em seguida). O recado do Ben só aparece depois que o Buzz sai da tela; durante a fala a trilha desce quase ao silêncio e volta ao terminar. Os dados públicos do evento vêm de `event.json`; lista, telefones e orçamento não são carregados pelo convite.
@@ -24,23 +24,8 @@ Projeto com duas áreas: convite público para os convidados e painel de organiz
 - **Status da sincronização** — aparece em destaque logo abaixo da contagem regressiva, com ações para carregar e salvar na nuvem.
 - **Proteção e recuperação** — backup JSON completo acessível no topo, importação para outro aparelho, verificação de integridade e até 5 cópias locais automáticas antes de carregar, importar ou apagar dados.
 - **Modo dia da festa** — visão simplificada para celular com prioridades, confirmações, tarefas marcáveis, contatos dos pais, mapa e saldos de fornecedores.
-- **Buzz, assistente do Ben** — botão de chat no painel para perguntar e pedir ações em português, sem custo e sem enviar dados para fora do aparelho.
 
 Uma primeira abertura sem configuração começa vazia, evitando que dados demonstrativos sejam confundidos com informações reais.
-
-## Assistente Buzz (local)
-
-O botão **Buzz** aparece no canto inferior direito apenas do painel (`painel.html`), nunca no convite público. Ele conversa em português, consulta os dados reais do painel e executa ações simples usando as mesmas regras e validações da interface. Não usa chave de API nem serviços externos: todo o processamento acontece no navegador.
-
-Exemplos do que ele entende:
-
-- **Consultas:** “quantos confirmados?”, “quem ainda não confirmou?”, “qual o saldo?”, “o que falta no checklist?”, “quais os subitens do bolo?”, “quando é a festa?”
-- **Convidados:** “adicionar convidado João”, “adicionar criança Lia, filha de João”, “marcar João como confirmado”, “marcar Lia como não vai”.
-- **Checklist:** “criar item bolo na etapa comida”, “adicionar subitem separar caixas em bolo”, “marcar bolo como feito”, “marcar subitem separar caixas como feito”.
-- **Orçamento:** “mudar orçamento para 8.000”, “quanto já pagamos?”, “maiores gastos”.
-- **Navegação e nuvem:** “abrir convidados”, “salvar na nuvem”, “baixar da nuvem”, “atualizar respostas”.
-
-Ações destrutivas (excluir convidados ou itens) pedem confirmação antes de executar. As demais alterações mostram **Desfazer**, que reverte a última ação do Buzz. O assistente não lê nem altera nada fora deste navegador; quando a nuvem está configurada, as mudanças entram no próximo salvamento como qualquer outra edição do painel.
 
 ## Usar agora
 
@@ -52,7 +37,7 @@ Ações destrutivas (excluir convidados ou itens) pedem confirmação antes de e
 1. Crie um repositório no GitHub, por exemplo `festa-ben` (pode ser público).
 2. Envie estes arquivos para a branch `main`:
    - `index.html`, `painel.html`, `convite.html`, `convite-animado.html`, `event.json`
-   - `assets/styles.css`, `assets/app.js`, `assets/assistente.js`, `assets/convite.js`, `assets/convite-dados.js`, `assets/convite-animado.css`, `assets/convite-animado.js`, `assets/guest-id.js`
+   - `assets/styles.css`, `assets/app-core.js`, `assets/app.js`, `assets/invite-defaults.js`, `assets/convite.js`, `assets/convite-dados.js`, `assets/convite-animado.css`, `assets/convite-animado.js`, `assets/guest-id.js`
    - `README.md`, `.nojekyll`
 3. No repositório, abra **Settings → Pages**.
 4. Em **Build and deployment**, escolha **Deploy from a branch**.

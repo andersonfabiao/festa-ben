@@ -23,6 +23,35 @@
     return (Array.isArray(list) ? list : []).filter((guest) => !isHostGuest(guest));
   }
 
+  function normalizeGuestGender(value) {
+    const v = norm(value).replace(/[^a-z0-9]+/g, " ").trim();
+    if (!v) return "";
+    if (v === "m" || v === "h" || /\b(male|masc|masculino|homem|homens|menino|meninos|boy)\b/.test(v)) {
+      return "male";
+    }
+    if (v === "f" || /\b(female|fem|feminino|mulher|mulheres|menina|meninas|girl)\b/.test(v)) {
+      return "female";
+    }
+    return "";
+  }
+
+  function guestGenderStats(list) {
+    const guests = countableGuests(list);
+    let male = 0;
+    let female = 0;
+    guests.forEach((guest) => {
+      const gender = normalizeGuestGender(guest && guest.gender);
+      if (gender === "male") male++;
+      else if (gender === "female") female++;
+    });
+    return {
+      total: guests.length,
+      male,
+      female,
+      uninformed: guests.length - male - female,
+    };
+  }
+
   function calculateItemCost(params) {
     const p = params || {};
     const quantity = parseQuantity(p.quantity);
@@ -46,18 +75,23 @@
     if (!st || typeof st !== "object") return "";
     const guests = (Array.isArray(st.guests) ? st.guests : [])
       .filter((g) => g && !g.unlisted)
-      .map((g) => ({
-        id: String(g.id || ""),
-        name: String(g.name || ""),
-        type: g.type === "adult" ? "adult" : "child",
-        phone: String(g.phone || ""),
-        noPhone: !!g.noPhone,
-        relation: String(g.relation || ""),
-        notes: String(g.notes || ""),
-        guardians: (Array.isArray(g.guardians) ? g.guardians.map(String) : []).slice().sort(),
-        inviteSentAt: String(g.inviteSentAt || ""),
-        inviteReminderAt: String(g.inviteReminderAt || ""),
-      }))
+      .map((g) => {
+        const entry = {
+          id: String(g.id || ""),
+          name: String(g.name || ""),
+          type: g.type === "adult" ? "adult" : "child",
+          phone: String(g.phone || ""),
+          noPhone: !!g.noPhone,
+          relation: String(g.relation || ""),
+          notes: String(g.notes || ""),
+          guardians: (Array.isArray(g.guardians) ? g.guardians.map(String) : []).slice().sort(),
+          inviteSentAt: String(g.inviteSentAt || ""),
+          inviteReminderAt: String(g.inviteReminderAt || ""),
+        };
+        const gender = normalizeGuestGender(g.gender);
+        if (gender) entry.gender = gender;
+        return entry;
+      })
       .sort((a, b) => a.id.localeCompare(b.id));
 
     const payload = JSON.stringify({
@@ -269,6 +303,8 @@
   const core = {
     isHostGuest,
     countableGuests,
+    normalizeGuestGender,
+    guestGenderStats,
     calculateItemCost,
     nonRsvpFingerprint,
     mergeRsvpsIntoState,
