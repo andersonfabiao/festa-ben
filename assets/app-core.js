@@ -55,6 +55,24 @@
     };
   }
 
+  function guestConfirmedSummary(list) {
+    const guests = countableGuests(list);
+    const confirmed = guests.filter((g) => g.status === "confirmed");
+    const adults = confirmed.filter((g) => g.type === "adult");
+    const children = confirmed.filter((g) => g.type === "child");
+    const total = confirmed.length;
+    return {
+      total,
+      adults: adults.length,
+      children: children.length,
+      adultsPct: total > 0 ? Math.round((adults.length / total) * 100) : 0,
+      childrenPct: total > 0 ? Math.round((children.length / total) * 100) : 0,
+      gender: guestGenderStats(confirmed),
+      adultsGender: guestGenderStats(adults),
+      childrenGender: guestGenderStats(children),
+    };
+  }
+
   function calculateItemCost(params) {
     const p = params || {};
     const quantity = parseQuantity(p.quantity);
@@ -308,6 +326,7 @@
     countableGuests,
     normalizeGuestGender,
     guestGenderStats,
+    guestConfirmedSummary,
     calculateItemCost,
     nonRsvpFingerprint,
     mergeRsvpsIntoState,

@@ -269,6 +269,24 @@ test("normalizeGuestGender, guestGenderStats e compatibilidade de nonRsvpFingerp
   assert.deepEqual(stats, { total: 4, male: 1, female: 2, uninformed: 1, malePct: 25, femalePct: 50 });
   assert.deepEqual(core.guestGenderStats([]), { total: 0, male: 0, female: 0, uninformed: 0, malePct: 0, femalePct: 0 });
 
+  const confirmedSummary = core.guestConfirmedSummary([
+    { id: "h1", name: "Anderson", relation: "Pai", type: "adult", status: "confirmed", gender: "male" },
+    { id: "a1", name: "João", type: "adult", status: "confirmed", gender: "male" },
+    { id: "a2", name: "Maria", type: "adult", status: "confirmed", gender: "female" },
+    { id: "a3", name: "Pedro", type: "adult", status: "pending", gender: "male" },
+    { id: "c1", name: "Lia", type: "child", status: "confirmed", gender: "female" },
+    { id: "c2", name: "Lucas", type: "child", status: "confirmed", gender: "male" },
+    { id: "c3", name: "Sofia", type: "child", status: "declined", gender: "female" },
+  ]);
+  assert.equal(confirmedSummary.total, 4);
+  assert.equal(confirmedSummary.adults, 2);
+  assert.equal(confirmedSummary.children, 2);
+  assert.equal(confirmedSummary.adultsPct, 50);
+  assert.equal(confirmedSummary.childrenPct, 50);
+  assert.deepEqual(confirmedSummary.gender, { total: 4, male: 2, female: 2, uninformed: 0, malePct: 50, femalePct: 50 });
+  assert.deepEqual(confirmedSummary.adultsGender, { total: 2, male: 1, female: 1, uninformed: 0, malePct: 50, femalePct: 50 });
+  assert.deepEqual(confirmedSummary.childrenGender, { total: 2, male: 1, female: 1, uninformed: 0, malePct: 50, femalePct: 50 });
+
   const legacyState = {
     meta: { name: "Ben", budget: 7000 },
     items: [],
