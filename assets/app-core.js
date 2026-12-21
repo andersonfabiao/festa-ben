@@ -73,6 +73,51 @@
     };
   }
 
+  const SUBTASK_TITLE_MAX_LENGTH = 300;
+
+  function parseBulkSubtaskLines(text, maxLength) {
+    const limit = Number.isFinite(maxLength) && maxLength > 0 ? Math.floor(maxLength) : SUBTASK_TITLE_MAX_LENGTH;
+    return String(text == null ? "" : text)
+      .split(/\r?\n/)
+      .map((line) =>
+        line
+          .trim()
+          .replace(/^(?:[-*•▪◦‣–—✓✔☐☑□■]\s+|\[\s*[xX✓]?\s*\]\s+|\d{1,3}[.)]\s+)/, "")
+          .trim()
+          .slice(0, limit)
+      )
+      .filter(Boolean);
+  }
+
+  function subtaskMatchesQuery(subtask, query) {
+    const q = norm(query);
+    if (!q || !subtask) return false;
+    return norm(subtask.title).includes(q);
+  }
+
+  function checklistItemMatchesQuery(item, query, stageName) {
+    const q = norm(query);
+    if (!q) return true;
+    if (!item || typeof item !== "object") return false;
+    const subtaskTitles = Array.isArray(item.subtasks)
+      ? item.subtasks.map((subtask) => (subtask && subtask.title) || "")
+      : [];
+    const hay = norm(
+      [
+        item.title,
+        item.supplier,
+        item.supplierPhone,
+        item.supplierInstagram,
+        item.orderNumber,
+        item.notes,
+        stageName || "",
+      ]
+        .concat(subtaskTitles)
+        .join(" ")
+    );
+    return hay.includes(q);
+  }
+
   function calculateItemCost(params) {
     const p = params || {};
     const quantity = parseQuantity(p.quantity);
@@ -322,11 +367,15 @@
   }
 
   const core = {
+    SUBTASK_TITLE_MAX_LENGTH,
     isHostGuest,
     countableGuests,
     normalizeGuestGender,
     guestGenderStats,
     guestConfirmedSummary,
+    parseBulkSubtaskLines,
+    subtaskMatchesQuery,
+    checklistItemMatchesQuery,
     calculateItemCost,
     nonRsvpFingerprint,
     mergeRsvpsIntoState,

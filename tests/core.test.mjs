@@ -301,3 +301,49 @@ test("normalizeGuestGender, guestGenderStats e compatibilidade de nonRsvpFingerp
   maleState.guests[0].gender = "male";
   assert.notEqual(core.nonRsvpFingerprint(legacyState), core.nonRsvpFingerprint(maleState));
 });
+
+test("parseBulkSubtaskLines, limite de 300 caracteres e busca em subitens", () => {
+  assert.equal(core.SUBTASK_TITLE_MAX_LENGTH, 300);
+
+  const parsed = core.parseBulkSubtaskLines([
+    "  - Salgados tradicionais: coxinha, empada de frango  ",
+    "",
+    "• Finger food: escondidinho de macaxeira com carne de sol",
+    "1. Mini pizza: calabresa e frango",
+    "2) Mini hot dog",
+    "[ ] Sucos: uva e cajá",
+    "✓ Bolo de chocolate com calda e sorvete",
+    "   ",
+  ].join("\r\n"));
+
+  assert.deepEqual(parsed, [
+    "Salgados tradicionais: coxinha, empada de frango",
+    "Finger food: escondidinho de macaxeira com carne de sol",
+    "Mini pizza: calabresa e frango",
+    "Mini hot dog",
+    "Sucos: uva e cajá",
+    "Bolo de chocolate com calda e sorvete",
+  ]);
+
+  const longLine = "a".repeat(350);
+  assert.equal(core.parseBulkSubtaskLines(longLine)[0].length, 300);
+
+  const buffetItem = {
+    title: "Buffet Completo",
+    supplier: "Enjoy Kids",
+    orderNumber: "CONTRATO-42",
+    notes: "Confirmar 7 dias antes",
+    subtasks: [
+      { title: "Salgados tradicionais: empanado de camarão e bolinho de sertanejo" },
+      { title: "Docinhos tradicionais: ninho com Nutella e Oreo" },
+    ],
+  };
+
+  assert.equal(core.subtaskMatchesQuery(buffetItem.subtasks[0], "camarao"), true);
+  assert.equal(core.subtaskMatchesQuery(buffetItem.subtasks[1], "camarao"), false);
+  assert.equal(core.checklistItemMatchesQuery(buffetItem, "camarao", "Comida & Bolo"), true);
+  assert.equal(core.checklistItemMatchesQuery(buffetItem, "nutella", "Comida & Bolo"), true);
+  assert.equal(core.checklistItemMatchesQuery(buffetItem, "contrato-42", "Comida & Bolo"), true);
+  assert.equal(core.checklistItemMatchesQuery(buffetItem, "pipoca", "Comida & Bolo"), false);
+  assert.equal(core.checklistItemMatchesQuery(buffetItem, "", "Comida & Bolo"), true);
+});

@@ -7,13 +7,13 @@
   <title>Ben faz 5! · Checklist Toy Story</title>
   <meta name="description" content="Checklist, orçamento e convidados do aniversário de 5 anos do Ben — tema Toy Story." />
   <meta name="theme-color" content="#8fd3ff" />
-  <meta name="app-version" content="20261214p3" />
+  <meta name="app-version" content="20261220p1" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,5 61,38 96,38 68,59 79,93 50,72 21,93 32,59 4,38 39,38' fill='%23ffc93c' stroke='%23e8453c' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <!-- Ao alterar CSS ou JS, troque o ?v= (ex.: 20261031b) para os aparelhos baixarem a versão nova. -->
-  <link rel="stylesheet" href="assets/styles.css?v=20261214p3" />
+  <link rel="stylesheet" href="assets/styles.css?v=20261220p1" />
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Ir para o conteúdo principal</a>
@@ -376,7 +376,28 @@
             <label class="field-label">Desconto (R$)<input id="itemDiscount" class="input" inputmode="decimal" placeholder="0,00" /></label>
           </div>
           <section class="subtask-editor" aria-labelledby="subtasksTitle">
-            <div class="payment-editor-head"><div><h3 id="subtasksTitle">Subitens</h3><p class="hint">Valores informados aqui passam a compor o total previsto.</p></div><button class="btn btn-ghost btn-sm" id="addSubtaskBtn" type="button">＋ Adicionar subitem</button></div>
+            <div class="payment-editor-head">
+              <div>
+                <h3 id="subtasksTitle">Subitens</h3>
+                <p class="hint">Valores informados aqui compõem o total previsto. Deixe o unitário vazio para itens inclusos no pacote.</p>
+              </div>
+              <div class="subtask-editor-actions">
+                <button class="btn btn-ghost btn-sm" id="toggleBulkSubtasksBtn" type="button" aria-expanded="false">📋 Colar lista</button>
+                <button class="btn btn-ghost btn-sm" id="addSubtaskBtn" type="button">＋ Adicionar subitem</button>
+              </div>
+            </div>
+            <div id="bulkSubtasksPanel" class="subtask-bulk-panel" hidden>
+              <label class="field-label">Cole um subitem por linha
+                <textarea id="bulkSubtasksInput" class="input" rows="5" placeholder="Salgados tradicionais: coxinha, empada, bolinho de queijo…&#10;Finger food: escondidinho de macaxeira com carne de sol&#10;Mini pizza: calabresa e frango"></textarea>
+              </label>
+              <div class="subtask-bulk-actions">
+                <span class="hint">Linhas em branco e marcadores (-, •, 1.) são limpos automaticamente.</span>
+                <div class="subtask-bulk-btns">
+                  <button class="btn btn-ghost btn-sm" id="cancelBulkSubtasksBtn" type="button">Cancelar</button>
+                  <button class="btn btn-primary btn-sm" id="applyBulkSubtasksBtn" type="button">Adicionar linhas</button>
+                </div>
+              </div>
+            </div>
             <div id="subtaskRows" class="subtask-editor-rows"></div>
           </section>
         </section>
@@ -401,7 +422,7 @@
 
         <section class="item-form-section item-notes-section" aria-labelledby="itemNotesTitle">
           <div class="item-form-section-head"><span aria-hidden="true">📝</span><div><h3 id="itemNotesTitle">Observações</h3><p>Registre medidas, combinações ou qualquer detalhe importante.</p></div></div>
-          <label class="field-label"><span class="sr-only">Observações</span><textarea id="itemNotes" class="input" rows="3" maxlength="500" placeholder="Detalhes, medidas, combinados…"></textarea></label>
+          <label class="field-label"><span class="sr-only">Observações</span><textarea id="itemNotes" class="input" rows="3" maxlength="1000" placeholder="Detalhes, medidas, combinados…"></textarea></label>
         </section>
         <div class="modal-actions item-modal-actions">
           <button type="button" class="btn btn-danger-ghost" id="deleteItemBtn" hidden>Excluir</button>
@@ -961,9 +982,9 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/invite-defaults.js?v=20261214p3"></script>
-  <script src="assets/app-core.js?v=20261214p3"></script>
-  <script src="assets/guest-id.js?v=20261214p3"></script>
-  <script src="assets/app.js?v=20261214p3"></script>
+  <script src="assets/invite-defaults.js?v=20261220p1"></script>
+  <script src="assets/app-core.js?v=20261220p1"></script>
+  <script src="assets/guest-id.js?v=20261220p1"></script>
+  <script src="assets/app.js?v=20261220p1"></script>
 </body>
 </html>

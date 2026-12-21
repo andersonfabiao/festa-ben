@@ -109,6 +109,28 @@
   const parseCsvRows = core.parseCsvRows;
   const csvKey = core.csvKey;
   const csvObjects = core.csvObjects;
+  const SUBTASK_TITLE_MAX_LENGTH = core.SUBTASK_TITLE_MAX_LENGTH || 300;
+  const parseBulkSubtaskLines = core.parseBulkSubtaskLines || ((text) =>
+    String(text == null ? "" : text)
+      .split(/\r?\n/)
+      .map((line) => line.trim().slice(0, SUBTASK_TITLE_MAX_LENGTH))
+      .filter(Boolean)
+  );
+  const subtaskMatchesQuery = core.subtaskMatchesQuery || ((subtask, query) => {
+    const q = norm(query);
+    return !!q && !!subtask && norm(subtask.title).includes(q);
+  });
+  const checklistItemMatchesQuery = core.checklistItemMatchesQuery || ((item, query, stageName) => {
+    const q = norm(query);
+    if (!q) return true;
+    const subtaskTitles = Array.isArray(item.subtasks) ? item.subtasks.map((s) => s.title || "") : [];
+    const hay = norm(
+      [item.title, item.supplier, item.supplierPhone, item.supplierInstagram, item.orderNumber, item.notes, stageName]
+        .concat(subtaskTitles)
+        .join(" ")
+    );
+    return hay.includes(q);
+  });
 
   const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
   const money = (n) => brl.format(Number(n) || 0);
@@ -705,7 +727,7 @@
             const unitPrice = parseMoney(subtask.unitPrice) || (parseMoney(subtask.cost) / quantity);
             return {
               id: String(subtask.id || uid()),
-              title: String(subtask.title).trim().slice(0, 160),
+              title: String(subtask.title).trim().slice(0, SUBTASK_TITLE_MAX_LENGTH),
               done: subtask.done === true,
               quantity,
               unit: ["un.", "pacote", "caixa", "cento", "pessoa", "kg", "litro"].includes(subtask.unit) ? subtask.unit : "un.",
@@ -784,6 +806,7 @@
   let selectedGuestIds = new Set();
   let editingPayments = [];
   let editingSubtasks = [];
+  const subtaskToggleOverrides = new Map();
   let checklistAlertFilter = "";
   let bulkInviteQueue = [];
   let bulkInviteIndex = 0;
@@ -1314,13 +1337,27 @@
       if (!(item.due && item.due > todayISO() && item.due <= limitISO && item.status !== "done")) return false;
     }
     if (checklistAlertFilter === "balance" && !(num(item.cost) > num(item.paid))) return false;
-    if (f.q) {
-      const hay = norm(
-        [item.title, item.supplier, item.supplierPhone, item.supplierInstagram, item.notes, stageById(item.stage).name].join(" ")
-      );
-      if (!hay.includes(norm(f.q))) return false;
+    if (f.q && !checklistItemMatchesQuery(item, f.q, stageById(item.stage).name)) {
+      return false;
     }
     return true;
+  }
+
+  function isSubtasksExpanded(item, searchQuery) {
+    const subtasks = Array.isArray(item.subtasks) ? item.subtasks : [];
+    if (!subtasks.length) return false;
+    const q = norm(searchQuery);
+    const override = subtaskToggleOverrides.get(item.id);
+    if (override && override.query === q) {
+      return override.open;
+    }
+    if (q && subtasks.some((subtask) => subtaskMatchesQuery(subtask, q))) {
+      return true;
+    }
+    if (override && !q) {
+      return override.open;
+    }
+    return subtasks.length <= 3;
   }
 
   function statusOptions(selected) {
@@ -1333,7 +1370,7 @@
       .join("");
   }
 
-  function itemHTML(item) {
+  function itemHTML(item, searchQuery) {
     const st = STATUS[item.status] || STATUS.todo;
     const isDone = item.status === "done";
     const overdue = item.due && item.due < todayISO() && !isDone;
@@ -1341,13 +1378,25 @@
     const link = safeUrl(item.link);
     const subtasks = Array.isArray(item.subtasks) ? item.subtasks : [];
     const completedSubtasks = subtasks.filter((subtask) => subtask.done).length;
+    const subtasksExpanded = isSubtasksExpanded(item, searchQuery);
+    const allSubtasksDone = subtasks.length > 0 && completedSubtasks === subtasks.length;
     const subtaskHtml = subtasks.length
-      ? '<div class="item-subtasks"><span class="subtask-progress">' + completedSubtasks + "/" + subtasks.length + ' subitens concluídos</span>' +
-        subtasks.map((subtask) => '<label class="item-subtask' + (subtask.done ? " is-done" : "") + '">' +
-          '<input type="checkbox" data-subtask-check="' + esc(item.id) + '" data-subtask-id="' + esc(subtask.id) + '"' + (subtask.done ? " checked" : "") +
-          ' aria-label="Marcar subitem ' + esc(subtask.title) + '"><span>' + esc(subtask.title) +
-          (num(subtask.cost) ? '<small>' + esc(String(subtask.quantity || 1).replace(".", ",")) + " " + esc(subtask.unit || "un.") + " × " + money(subtask.unitPrice) + " = " + money(subtask.cost) + "</small>" : "") +
-          "</span></label>").join("") + "</div>"
+      ? '<div class="item-subtasks' + (subtasksExpanded ? " is-open" : "") + '">' +
+          '<button class="subtask-toggle" type="button" data-toggle-subtasks="' + esc(item.id) + '" aria-expanded="' + (subtasksExpanded ? "true" : "false") + '">' +
+            '<span class="subtask-progress' + (allSubtasksDone ? " is-complete" : "") + '">' + completedSubtasks + "/" + subtasks.length + (subtasks.length === 1 ? " subitem concluído" : " subitens concluídos") + "</span>" +
+            '<span class="subtask-toggle-meta"><span>' + (subtasksExpanded ? "Ocultar" : "Ver itens") + '</span><span class="subtask-chevron" aria-hidden="true">▾</span></span>' +
+          "</button>" +
+          '<div class="item-subtask-list"' + (subtasksExpanded ? "" : " hidden") + ">" +
+            subtasks.map((subtask) => {
+              const matched = subtaskMatchesQuery(subtask, searchQuery);
+              return '<label class="item-subtask' + (subtask.done ? " is-done" : "") + (matched ? " is-match" : "") + '">' +
+                '<input type="checkbox" data-subtask-check="' + esc(item.id) + '" data-subtask-id="' + esc(subtask.id) + '"' + (subtask.done ? " checked" : "") +
+                ' aria-label="Marcar subitem ' + esc(subtask.title) + '"><span>' + esc(subtask.title) +
+                (num(subtask.cost) ? '<small>' + esc(String(subtask.quantity || 1).replace(".", ",")) + " " + esc(subtask.unit || "un.") + " × " + money(subtask.unitPrice) + " = " + money(subtask.cost) + "</small>" : "") +
+                "</span></label>";
+            }).join("") +
+          "</div>" +
+        "</div>"
       : "";
 
     const metaBits = [];
@@ -1532,7 +1581,7 @@
             '<span class="stage-chevron">⌄</span>' +
           "</button>" +
           '<div class="stage-body"><div class="stage-add-row"><button class="btn btn-ghost btn-sm" type="button" data-add-stage="' + stage.id + '">＋ Adicionar em ' + esc(stage.name) + "</button></div>" +
-            sorted.map(itemHTML).join("") + "</div>" +
+            sorted.map((item) => itemHTML(item, f.q)).join("") + "</div>" +
         "</section>"
       );
     }).join("");
@@ -3070,7 +3119,7 @@
     wrap.innerHTML = editingSubtasks.length
       ? editingSubtasks.map((subtask) => '<div class="subtask-editor-row" data-subtask-row="' + esc(subtask.id) + '">' +
           '<input type="checkbox" data-subtask-field="done"' + (subtask.done ? " checked" : "") + ' aria-label="Subitem concluído">' +
-          '<label class="field-label subtask-title">Descrição<input class="input" maxlength="160" data-subtask-field="title" value="' + esc(subtask.title) + '" placeholder="Ex.: Cachorro Tubet Toy Story"></label>' +
+          '<label class="field-label subtask-title">Descrição<input class="input" maxlength="' + SUBTASK_TITLE_MAX_LENGTH + '" data-subtask-field="title" value="' + esc(subtask.title) + '" placeholder="Ex.: Salgados tradicionais: coxinha, empada…"></label>' +
           '<label class="field-label">Qtd.<input class="input" inputmode="decimal" data-subtask-field="quantity" value="' + esc(String(subtask.quantity || 1).replace(".", ",")) + '"></label>' +
           '<label class="field-label">Unidade<select class="input" data-subtask-field="unit">' + ["un.", "pacote", "caixa", "cento", "pessoa", "kg", "litro"].map((unit) => '<option value="' + unit + '"' + (unit === (subtask.unit || "un.") ? " selected" : "") + '>' + unit + "</option>").join("") + "</select></label>" +
           '<label class="field-label">Unitário (R$)<input class="input" inputmode="decimal" data-subtask-field="unitPrice" value="' + esc(subtask.unitPrice ? Number(subtask.unitPrice).toFixed(2).replace(".", ",") : "") + '" placeholder="0,00"></label>' +
@@ -3083,7 +3132,7 @@
   function collectSubtasksFromRows(keepBlank) {
     const rows = $$("#subtaskRows [data-subtask-row]").map((row) => ({
       id: row.dataset.subtaskRow,
-      title: row.querySelector('[data-subtask-field="title"]').value.trim().slice(0, 160),
+      title: row.querySelector('[data-subtask-field="title"]').value.trim().slice(0, SUBTASK_TITLE_MAX_LENGTH),
       done: row.querySelector('[data-subtask-field="done"]').checked,
       quantity: parseQuantity(row.querySelector('[data-subtask-field="quantity"]').value),
       unit: row.querySelector('[data-subtask-field="unit"]').value,
@@ -3103,12 +3152,48 @@
     if (last) last.querySelector('[data-subtask-field="title"]').focus();
   }
 
+  function setBulkSubtasksOpen(open) {
+    const panel = $("#bulkSubtasksPanel");
+    const toggle = $("#toggleBulkSubtasksBtn");
+    if (!panel || !toggle) return;
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      const input = $("#bulkSubtasksInput");
+      if (input) input.focus();
+    }
+  }
+
+  function applyBulkSubtasks() {
+    const input = $("#bulkSubtasksInput");
+    if (!input) return;
+    const lines = parseBulkSubtaskLines(input.value, SUBTASK_TITLE_MAX_LENGTH);
+    if (!lines.length) {
+      toast("Cole pelo menos uma linha para adicionar subitens.", "warn");
+      input.focus();
+      return;
+    }
+    collectSubtasksFromRows(true);
+    editingSubtasks = editingSubtasks.filter((subtask) => subtask.title || num(subtask.unitPrice) > 0);
+    lines.forEach((title) => {
+      editingSubtasks.push({ id: uid(), title, done: false, quantity: 1, unit: "un.", unitPrice: 0, cost: 0 });
+    });
+    input.value = "";
+    setBulkSubtasksOpen(false);
+    renderSubtaskRows();
+    updateItemCalculatedTotal();
+    toast(lines.length + (lines.length === 1 ? " subitem adicionado." : " subitens adicionados."), "ok");
+  }
+
   function openItemModal(id, preferredStage) {
     const form = $("#itemForm");
     form.reset();
     $("#itemId").value = "";
     $("#itemModalTitle").textContent = "Novo item";
     $("#deleteItemBtn").hidden = true;
+    const bulkInput = $("#bulkSubtasksInput");
+    if (bulkInput) bulkInput.value = "";
+    setBulkSubtasksOpen(false);
 
     if (id) {
       const item = state.items.find((i) => i.id === id);
@@ -3783,7 +3868,7 @@
 
   /* ---------- Convite ---------- */
 
-  const INVITE_RELEASE = "20261214p3";
+  const INVITE_RELEASE = "20261220p1";
 
   function invitePageUrl() {
     try {
@@ -4484,7 +4569,7 @@
         deliveryStatus: ["ordered", "production", "shipped", "delivered"].includes(row.status_entrega) ? row.status_entrega : "",
         link: safeUrl(row.link || row.url || ""), notes: String(row.observacoes || row.observacao || row.notes || "").trim().slice(0, 1000),
         subtasks: String(row.subitens || row.subtarefas || "").split("|").map((title) => title.trim()).filter(Boolean).map((title) => ({
-          id: uid(), title: title.slice(0, 160), quantity: 1, unit: "un.", unitPrice: 0, cost: 0, done: false,
+          id: uid(), title: title.slice(0, SUBTASK_TITLE_MAX_LENGTH), quantity: 1, unit: "un.", unitPrice: 0, cost: 0, done: false,
         })),
         createdAt: nowISO(),
       });
@@ -4748,6 +4833,12 @@
       renderPaymentRows();
     });
     $("#addSubtaskBtn").addEventListener("click", addSubtaskRow);
+    $("#toggleBulkSubtasksBtn")?.addEventListener("click", () => {
+      const panel = $("#bulkSubtasksPanel");
+      setBulkSubtasksOpen(panel ? panel.hidden : true);
+    });
+    $("#cancelBulkSubtasksBtn")?.addEventListener("click", () => setBulkSubtasksOpen(false));
+    $("#applyBulkSubtasksBtn")?.addEventListener("click", applyBulkSubtasks);
     $("#subtaskRows").addEventListener("input", (event) => {
       const row = event.target.closest("[data-subtask-row]");
       if (!row) return;
@@ -4858,6 +4949,7 @@
           : null;
         if (!subtask) return;
         subtask.done = subtaskCheck.checked;
+        subtaskToggleOverrides.set(item.id, { open: true, query: norm($("#searchInput")?.value || "") });
         addActivity("update", (subtask.done ? "Subitem concluído: " : "Subitem reaberto: ") + subtask.title);
         touch();
         renderAll();
@@ -4907,6 +4999,15 @@
         if (collapsed.has(id)) collapsed.delete(id);
         else collapsed.add(id);
         saveCollapsed();
+        renderChecklist();
+        return;
+      }
+
+      const toggleSubtasks = event.target.closest("[data-toggle-subtasks]");
+      if (toggleSubtasks) {
+        const itemId = toggleSubtasks.dataset.toggleSubtasks;
+        const currentlyExpanded = toggleSubtasks.getAttribute("aria-expanded") === "true";
+        subtaskToggleOverrides.set(itemId, { open: !currentlyExpanded, query: norm($("#searchInput")?.value || "") });
         renderChecklist();
         return;
       }
