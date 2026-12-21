@@ -131,6 +131,32 @@
     );
     return hay.includes(q);
   });
+  const checklistPhaseStats = core.checklistPhaseStats || ((items) => {
+    const calc = (list) => {
+      const done = list.filter((i) => i.status === "done").length;
+      const doing = list.filter((i) => i.status === "doing").length;
+      const contracted = list.filter((i) => i.status === "contracted").length;
+      const todo = list.filter((i) => i.status !== "done" && i.status !== "doing" && i.status !== "contracted").length;
+      const total = list.length;
+      const settled = done + contracted;
+      return {
+        total,
+        done,
+        doing,
+        contracted,
+        todo,
+        settled,
+        pct: total ? Math.round((done / total) * 100) : 0,
+        settledPct: total ? Math.round((settled / total) * 100) : 0,
+      };
+    };
+    const all = Array.isArray(items) ? items : [];
+    return {
+      before: calc(all.filter((i) => i.stage !== "dia")),
+      day: calc(all.filter((i) => i.stage === "dia")),
+      all: calc(all),
+    };
+  });
 
   const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
   const money = (n) => brl.format(Number(n) || 0);
@@ -1090,6 +1116,7 @@
     const aPagar = committed.reduce((a, i) => a + Math.max(num(i.cost) - num(i.paid), 0), 0);
     const budget = num(state.meta.budget);
     const done = items.filter((i) => i.status === "done").length;
+    const phases = checklistPhaseStats(items);
     return {
       previsto,
       pago,
@@ -1101,6 +1128,7 @@
       saldo: budget - contratado,
       saldoPrevisto: budget - previsto,
       pct: items.length ? Math.round((done / items.length) * 100) : 0,
+      phases,
     };
   }
 
@@ -1163,12 +1191,14 @@
       : '<div class="day-empty"><span aria-hidden="true">✅</span><strong>Nenhuma urgência agora</strong><small>O planejamento está em dia.</small></div>';
 
     $("#dayTasks").innerHTML = dayItems.length
-      ? dayItems.slice().sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || a.title.localeCompare(b.title, "pt-BR")).map((item) =>
-        '<div class="day-task' + (item.status === "done" ? " is-done" : "") + '"><label><input type="checkbox" data-day-item-status="' + esc(item.id) + '"' +
-        (item.status === "done" ? " checked" : "") + '><span><strong>' + esc(item.title) + '</strong><small>' +
-        esc([item.due ? fmtDate(item.due) : "", item.notes || ""].filter(Boolean).join(" · ") || "Tarefa do dia") +
-        '</small></span></label><button class="icon-btn" type="button" data-day-item-edit="' + esc(item.id) + '" aria-label="Editar ' + esc(item.title) + '">✏️</button></div>'
-      ).join("")
+      ? dayItems.slice().sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || a.title.localeCompare(b.title, "pt-BR")).map((item) => {
+        const subs = Array.isArray(item.subtasks) ? item.subtasks : [];
+        const subNote = subs.length ? subs.filter((sub) => sub.done).length + "/" + subs.length + " subitens" : "";
+        return '<div class="day-task' + (item.status === "done" ? " is-done" : "") + '"><label><input type="checkbox" data-day-item-status="' + esc(item.id) + '"' +
+          (item.status === "done" ? " checked" : "") + '><span><strong>' + esc(item.title) + '</strong><small>' +
+          esc([item.due ? fmtDate(item.due) : "", subNote, item.notes || ""].filter(Boolean).join(" · ") || "Tarefa do dia") +
+          '</small></span></label><button class="icon-btn" type="button" data-day-item-edit="' + esc(item.id) + '" aria-label="Editar ' + esc(item.title) + '">✏️</button></div>';
+      }).join("")
       : '<div class="day-empty"><span aria-hidden="true">⭐</span><strong>Nenhuma tarefa do dia cadastrada</strong><small>Use “Tarefa do dia” para montar esta lista.</small></div>';
 
     const contacts = [];
@@ -1181,11 +1211,18 @@
         '</span><span><strong>' + esc(contact.label) + '</strong><small>' + esc(contact.detail) + '</small></span><b aria-hidden="true">↗</b></a>').join("")
       : '<div class="day-empty"><span aria-hidden="true">📇</span><strong>Contatos ainda não configurados</strong><small>Preencha os telefones e o mapa em Editar festa.</small></div>';
 
-    const suppliers = committed.filter((item) => item.supplier && num(item.cost) > num(item.paid));
+    const suppliers = committed.filter((item) => num(item.cost) > num(item.paid));
     $("#daySuppliers").innerHTML = suppliers.length
-      ? suppliers.sort((a, b) => (num(b.cost) - num(b.paid)) - (num(a.cost) - num(a.paid))).map((item) =>
-        '<button class="day-supplier" type="button" data-day-item-edit="' + esc(item.id) + '"><span><strong>' + esc(item.supplier) + '</strong><small>' + esc(item.title) +
-        '</small></span><b>' + money(Math.max(num(item.cost) - num(item.paid), 0)) + '</b></button>').join("")
+      ? suppliers.sort((a, b) => (num(b.cost) - num(b.paid)) - (num(a.cost) - num(a.paid))).map((item) => {
+        const heading = item.supplier || item.title;
+        const detail = item.supplier ? item.title : stageById(item.stage).name;
+        const phoneHref = item.supplierPhone ? waLink(item.supplierPhone) : "";
+        return '<div class="day-supplier-row">' +
+          '<button class="day-supplier" type="button" data-day-item-edit="' + esc(item.id) + '"><span><strong>' + esc(heading) + '</strong><small>' + esc(detail) +
+          '</small></span><b class="money">' + money(Math.max(num(item.cost) - num(item.paid), 0)) + '</b></button>' +
+          (phoneHref ? '<a class="icon-btn day-supplier-wa" href="' + esc(phoneHref) + '" target="_blank" rel="noopener noreferrer" aria-label="Conversar no WhatsApp com ' + esc(heading) + '" title="WhatsApp de ' + esc(heading) + '">💬</a>' : "") +
+        "</div>";
+      }).join("")
       : '<div class="day-empty"><span aria-hidden="true">🤝</span><strong>Nenhum saldo de fornecedor</strong><small>Os contratados estão pagos ou ainda não foram informados.</small></div>';
   }
 
@@ -1243,15 +1280,63 @@
 
     renderCountdown();
 
+    const phases = s.phases || checklistPhaseStats(state.items);
+    const before = phases.before;
+    const day = phases.day;
+    const currentStage = $("#stageFilter") ? $("#stageFilter").value : "";
+    const isDayScope = currentStage === "dia";
+    const activeStats = isDayScope ? day : before;
+
     $("#progressLabel").textContent =
-      s.done + " de " + s.total + " itens concluídos";
-    $("#progressPct").textContent = s.pct + "%";
-    $("#progressFill").style.width = s.pct + "%";
+      before.done + " de " + before.total + " concluídos" +
+      (before.contracted ? " · " + before.contracted + (before.contracted === 1 ? " contratado" : " contratados") : "");
+    $("#progressPct").textContent = before.pct + "%";
+    $("#progressFill").style.width = before.pct + "%";
+    const contractedFill = $("#progressContractedFill");
+    if (contractedFill) contractedFill.style.width = before.settledPct + "%";
+    const beforeTrack = $("#beforeProgressTrack");
+    if (beforeTrack) {
+      beforeTrack.setAttribute("aria-valuenow", String(before.pct));
+      beforeTrack.setAttribute("aria-valuetext", before.done + " de " + before.total + " concluídos (" + before.pct + "%)");
+    }
+    const beforeBtn = $("#beforeProgressBtn");
+    if (beforeBtn) {
+      const activeBefore = currentStage === "__before__";
+      beforeBtn.classList.toggle("is-active", activeBefore);
+      beforeBtn.setAttribute("aria-pressed", activeBefore ? "true" : "false");
+    }
+
+    const dayBtn = $("#dayProgressBtn");
+    if (dayBtn) {
+      dayBtn.hidden = day.total === 0;
+      dayBtn.classList.toggle("is-active", isDayScope);
+      dayBtn.setAttribute("aria-pressed", isDayScope ? "true" : "false");
+    }
+    const dayLabel = $("#dayProgressLabel");
+    if (dayLabel) dayLabel.textContent = day.done + " de " + day.total + " concluídos";
+    const dayPct = $("#dayProgressPct");
+    if (dayPct) dayPct.textContent = day.pct + "%";
+    const dayFill = $("#dayProgressFill");
+    if (dayFill) dayFill.style.width = day.pct + "%";
+    const dayTrack = $("#dayProgressTrack");
+    if (dayTrack) {
+      dayTrack.setAttribute("aria-valuenow", String(day.pct));
+      dayTrack.setAttribute("aria-valuetext", day.done + " de " + day.total + " concluídos (" + day.pct + "%)");
+    }
+
+    const scopeNote = $("#checklistStatsScope");
+    if (scopeNote) {
+      scopeNote.hidden = state.items.length === 0 || day.total === 0;
+      scopeNote.textContent = isDayScope
+        ? "Contadores de “No dia da festa”"
+        : "Contadores de “Antes da festa” (sem misturar " + (day.total === 1 ? "o 1 item" : "os " + day.total + " itens") + " do dia da festa)";
+    }
+
     const checklistStats = [
-      { label: "Concluídos", value: s.done, count: s.done, cls: "good" },
-      { label: "Em andamento", value: state.items.filter((item) => item.status === "doing").length, count: state.items.filter((item) => item.status === "doing").length, cls: "" },
-      { label: "Contratados", value: state.items.filter((item) => item.status === "contracted").length, count: state.items.filter((item) => item.status === "contracted").length, cls: "" },
-      { label: "A fazer", value: state.items.filter((item) => item.status === "todo").length, count: state.items.filter((item) => item.status === "todo").length, cls: "" },
+      { label: "Concluídos", value: activeStats.done, cls: "good" },
+      { label: "Em andamento", value: activeStats.doing, cls: "doing" },
+      { label: "Contratados", value: activeStats.contracted, cls: "contracted" },
+      { label: "A fazer", value: activeStats.todo, cls: "todo" },
     ];
     const statusKeys = ["done", "doing", "contracted", "todo"];
     const currentStatus = $("#statusFilter") ? $("#statusFilter").value : "";
@@ -1325,7 +1410,11 @@
   }
 
   function itemMatches(item, f) {
-    if (f.stage && item.stage !== f.stage) return false;
+    if (f.stage === "__before__") {
+      if (item.stage === "dia") return false;
+    } else if (f.stage && item.stage !== f.stage) {
+      return false;
+    }
     if (f.status && item.status !== f.status) return false;
     if (f.pending && item.status === "done") return false;
     if (checklistAlertFilter === "overdue" && !(item.due && item.due < todayISO() && item.status !== "done")) return false;
@@ -1545,7 +1634,7 @@
       return;
     }
 
-    if (!filtered.length && (f.q || f.status || f.pending || checklistAlertFilter)) {
+    if (!filtered.length && (f.q || f.stage || f.status || f.pending || checklistAlertFilter)) {
       wrap.innerHTML =
         '<div class="empty"><span class="emoji">🔍</span><h3>Nada por aqui</h3>' +
         "<p>Nenhum item combina com os filtros escolhidos.</p>" +
@@ -1555,7 +1644,8 @@
 
     const html = stageList().map((stage) => {
       const items = filtered.filter((i) => i.stage === stage.id);
-      const showEmptyStage = !f.q && !f.status && !f.pending && !checklistAlertFilter && (!f.stage || f.stage === stage.id);
+      const stageAllowed = !f.stage || (f.stage === "__before__" ? stage.id !== "dia" : f.stage === stage.id);
+      const showEmptyStage = !f.q && !f.status && !f.pending && !checklistAlertFilter && stageAllowed;
       if (!items.length && !showEmptyStage) return "";
       const sorted = sortItems(items);
       const total = items.length;
@@ -1822,7 +1912,11 @@
       '.note{margin-top:20px;color:#68788e;font-size:10px}.no-print{margin-top:20px;padding:10px;border-radius:8px;background:#eef6fd;color:#315a7e}' +
       '@media print{body{max-width:none;margin:0;padding:0}.no-print{display:none}section{break-inside:auto}.stage-head{break-after:avoid}thead{display:table-header-group}tr{break-inside:avoid}}@page{size:A4 landscape;margin:10mm}' +
       '</style></head><body><header><div><h1>Checklist da festa do ' + esc(meta.name) + '</h1><p>' + esc(longDate(meta.date)) + (meta.time ? " · " + esc(meta.time.replace(":", "h")) : "") + " · " + esc(meta.location || "Local a definir") +
-      '</p><p>Gerado em ' + esc(generatedAt) + '</p></div><div class="totals"><b>' + s.done + "/" + s.total + " concluídos</b><span>Previsto: " + pdfMoney(s.previsto) + " · Pago: " + pdfMoney(s.pago) +
+      '</p><p>Gerado em ' + esc(generatedAt) + '</p></div><div class="totals"><b>' +
+      (s.phases && s.phases.day.total
+        ? "Antes: " + s.phases.before.done + "/" + s.phases.before.total + " · No dia: " + s.phases.day.done + "/" + s.phases.day.total
+        : s.done + "/" + s.total + " concluídos") +
+      "</b><span>Previsto: " + pdfMoney(s.previsto) + " · Pago: " + pdfMoney(s.pago) +
       '</span></div></header>' + stageSections + '<p class="note">□ Use os quadrados para conferência manual durante a organização e no dia da festa.</p>' +
       '<p class="no-print">Na janela de impressão, escolha “Salvar como PDF” ou selecione sua impressora.</p>' +
       '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},250)})<\/script></body></html>';
@@ -3233,7 +3327,8 @@
     } else {
       $("#itemStatus").value = "todo";
       const filterStage = $("#stageFilter").value;
-      $("#itemStage").value = preferredStage || filterStage || "planejamento";
+      const safeFilterStage = filterStage && filterStage !== "__before__" ? filterStage : "";
+      $("#itemStage").value = preferredStage || safeFilterStage || "planejamento";
       $("#itemQuantity").value = "1";
       $("#itemUnit").value = "un.";
       $("#itemUnitPrice").value = "";
@@ -3868,7 +3963,7 @@
 
   /* ---------- Convite ---------- */
 
-  const INVITE_RELEASE = "20261220p1";
+  const INVITE_RELEASE = "20261220p2";
 
   function invitePageUrl() {
     try {
@@ -4726,7 +4821,10 @@
     $("#clearAllActivityBtn").addEventListener("click", () => clearActivity("all"));
 
     $("#searchInput").addEventListener("input", renderChecklist);
-    $("#stageFilter").addEventListener("change", renderChecklist);
+    $("#stageFilter").addEventListener("change", () => {
+      renderHero();
+      renderChecklist();
+    });
     $("#statusFilter").addEventListener("change", () => {
       renderHero();
       renderChecklist();
@@ -4788,11 +4886,26 @@
       checklistAlertFilter = checklistAlertFilter === alert.dataset.checkAlert ? "" : alert.dataset.checkAlert;
       renderChecklist();
     });
+    $("#checklistProgressCard")?.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-phase-filter]");
+      if (!btn) return;
+      const phase = btn.dataset.phaseFilter;
+      $("#stageFilter").value = $("#stageFilter").value === phase ? "" : phase;
+      renderHero();
+      renderChecklist();
+    });
     $("#checklistStats").addEventListener("click", (event) => {
       const chip = event.target.closest("[data-status-chip]");
       if (!chip) return;
       const status = chip.dataset.statusChip;
-      $("#statusFilter").value = $("#statusFilter").value === status ? "" : status;
+      const nextStatus = $("#statusFilter").value === status ? "" : status;
+      $("#statusFilter").value = nextStatus;
+      const hasDayItems = state.items.some((item) => item.stage === "dia");
+      if (nextStatus && !$("#stageFilter").value && hasDayItems) {
+        $("#stageFilter").value = "__before__";
+      } else if (!nextStatus && $("#stageFilter").value === "__before__") {
+        $("#stageFilter").value = "";
+      }
       renderHero();
       renderChecklist();
     });
@@ -5050,6 +5163,7 @@
         $("#statusFilter").value = "";
         $("#pendingOnly").checked = false;
         checklistAlertFilter = "";
+        renderHero();
         renderChecklist();
       }
     });
@@ -5422,6 +5536,7 @@
     const stages = stageList();
     filter.innerHTML =
       '<option value="">Todas as etapas</option>' +
+      '<option value="__before__">📋 Antes da festa (sem o dia)</option>' +
       stages.map((s) => '<option value="' + s.id + '">' + s.icon + " " + esc(s.name) + "</option>").join("");
     itemSelect.innerHTML = stages.map(
       (s) => '<option value="' + s.id + '">' + s.icon + " " + esc(s.name) + "</option>"

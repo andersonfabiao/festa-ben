@@ -7,13 +7,13 @@
   <title>Ben faz 5! · Checklist Toy Story</title>
   <meta name="description" content="Checklist, orçamento e convidados do aniversário de 5 anos do Ben — tema Toy Story." />
   <meta name="theme-color" content="#8fd3ff" />
-  <meta name="app-version" content="20261220p1" />
+  <meta name="app-version" content="20261220p2" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,5 61,38 96,38 68,59 79,93 50,72 21,93 32,59 4,38 39,38' fill='%23ffc93c' stroke='%23e8453c' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <!-- Ao alterar CSS ou JS, troque o ?v= (ex.: 20261031b) para os aparelhos baixarem a versão nova. -->
-  <link rel="stylesheet" href="assets/styles.css?v=20261220p1" />
+  <link rel="stylesheet" href="assets/styles.css?v=20261220p2" />
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Ir para o conteúdo principal</a>
@@ -69,10 +69,28 @@
       <div class="section-head">
         <div><h2>Checklist</h2><p class="muted">Acompanhe o andamento de cada etapa da festa.</p></div>
       </div>
+      <p id="checklistStatsScope" class="checklist-stats-scope" hidden></p>
       <div id="checklistStats" class="stat-grid small"></div>
-      <div class="checklist-progress-card">
-        <div class="progress-head"><span id="progressLabel">0 de 0 itens concluídos</span><strong id="progressPct">0%</strong></div>
-        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="checklist-progress-card" id="checklistProgressCard">
+        <button class="progress-row" id="beforeProgressBtn" type="button" data-phase-filter="__before__" aria-pressed="false">
+          <div class="progress-head">
+            <span class="progress-title"><strong>📋 Antes da festa</strong><small id="progressLabel">0 de 0 concluídos</small></span>
+            <strong class="progress-pct" id="progressPct">0%</strong>
+          </div>
+          <div class="progress-track" id="beforeProgressTrack" role="progressbar" aria-label="Progresso antes da festa" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="progress-fill-contracted" id="progressContractedFill"></div>
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </button>
+        <button class="progress-row is-day" id="dayProgressBtn" type="button" data-phase-filter="dia" aria-pressed="false" hidden>
+          <div class="progress-head">
+            <span class="progress-title"><strong>⭐ No dia da festa</strong><small id="dayProgressLabel">0 de 0 concluídos</small></span>
+            <strong class="progress-pct is-day" id="dayProgressPct">0%</strong>
+          </div>
+          <div class="progress-track" id="dayProgressTrack" role="progressbar" aria-label="Progresso no dia da festa" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="progress-fill is-day" id="dayProgressFill"></div>
+          </div>
+        </button>
       </div>
       <div id="checklistAlerts" class="checklist-alert-grid" aria-label="Alertas do checklist"></div>
       <div class="toolbar checklist-toolbar">
@@ -982,9 +1000,9 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/invite-defaults.js?v=20261220p1"></script>
-  <script src="assets/app-core.js?v=20261220p1"></script>
-  <script src="assets/guest-id.js?v=20261220p1"></script>
-  <script src="assets/app.js?v=20261220p1"></script>
+  <script src="assets/invite-defaults.js?v=20261220p2"></script>
+  <script src="assets/app-core.js?v=20261220p2"></script>
+  <script src="assets/guest-id.js?v=20261220p2"></script>
+  <script src="assets/app.js?v=20261220p2"></script>
 </body>
 </html>

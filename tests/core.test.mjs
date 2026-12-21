@@ -347,3 +347,40 @@ test("parseBulkSubtaskLines, limite de 300 caracteres e busca em subitens", () =
   assert.equal(core.checklistItemMatchesQuery(buffetItem, "pipoca", "Comida & Bolo"), false);
   assert.equal(core.checklistItemMatchesQuery(buffetItem, "", "Comida & Bolo"), true);
 });
+
+test("checklistPhaseStats separa estatísticas de antes da festa e no dia da festa", () => {
+  const stats = core.checklistPhaseStats([
+    { stage: "planejamento", status: "done" },
+    { stage: "local", status: "done" },
+    { stage: "comida", status: "contracted" },
+    { stage: "decoracao", status: "doing" },
+    { stage: "lembrancinhas", status: "todo" },
+    { stage: "dia", status: "todo" },
+    { stage: "dia", status: "todo" },
+    { stage: "dia", status: "done" },
+  ]);
+
+  assert.deepEqual(stats.before, {
+    total: 5,
+    done: 2,
+    doing: 1,
+    contracted: 1,
+    todo: 1,
+    settled: 3,
+    pct: 40,
+    settledPct: 60,
+  });
+  assert.deepEqual(stats.day, {
+    total: 3,
+    done: 1,
+    doing: 0,
+    contracted: 0,
+    todo: 2,
+    settled: 1,
+    pct: 33,
+    settledPct: 33,
+  });
+  assert.equal(stats.all.total, 8);
+  assert.equal(stats.all.done, 3);
+  assert.equal(stats.all.todo, 3);
+});

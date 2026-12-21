@@ -118,6 +118,44 @@
     return hay.includes(q);
   }
 
+  function summarizeChecklistBucket(list) {
+    const items = Array.isArray(list) ? list : [];
+    let done = 0;
+    let doing = 0;
+    let contracted = 0;
+    let todo = 0;
+    items.forEach((item) => {
+      const status = item && item.status;
+      if (status === "done") done++;
+      else if (status === "doing") doing++;
+      else if (status === "contracted") contracted++;
+      else todo++;
+    });
+    const total = items.length;
+    const settled = done + contracted;
+    return {
+      total,
+      done,
+      doing,
+      contracted,
+      todo,
+      settled,
+      pct: total ? Math.round((done / total) * 100) : 0,
+      settledPct: total ? Math.round((settled / total) * 100) : 0,
+    };
+  }
+
+  function checklistPhaseStats(items) {
+    const list = Array.isArray(items) ? items : [];
+    const beforeItems = list.filter((item) => !item || item.stage !== "dia");
+    const dayItems = list.filter((item) => item && item.stage === "dia");
+    return {
+      before: summarizeChecklistBucket(beforeItems),
+      day: summarizeChecklistBucket(dayItems),
+      all: summarizeChecklistBucket(list),
+    };
+  }
+
   function calculateItemCost(params) {
     const p = params || {};
     const quantity = parseQuantity(p.quantity);
@@ -376,6 +414,7 @@
     parseBulkSubtaskLines,
     subtaskMatchesQuery,
     checklistItemMatchesQuery,
+    checklistPhaseStats,
     calculateItemCost,
     nonRsvpFingerprint,
     mergeRsvpsIntoState,
