@@ -7,13 +7,13 @@
   <title>Ben faz 5! · Checklist Toy Story</title>
   <meta name="description" content="Checklist, orçamento e convidados do aniversário de 5 anos do Ben — tema Toy Story." />
   <meta name="theme-color" content="#8fd3ff" />
-  <meta name="app-version" content="20261220p2" />
+  <meta name="app-version" content="20261221p1" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,5 61,38 96,38 68,59 79,93 50,72 21,93 32,59 4,38 39,38' fill='%23ffc93c' stroke='%23e8453c' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <!-- Ao alterar CSS ou JS, troque o ?v= (ex.: 20261031b) para os aparelhos baixarem a versão nova. -->
-  <link rel="stylesheet" href="assets/styles.css?v=20261220p2" />
+  <link rel="stylesheet" href="assets/styles.css?v=20261221p1" />
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Ir para o conteúdo principal</a>
@@ -91,6 +91,10 @@
             <div class="progress-fill is-day" id="dayProgressFill"></div>
           </div>
         </button>
+        <div class="progress-legend" aria-label="Legenda da barra de progresso">
+          <span><i class="progress-legend-dot is-done" aria-hidden="true"></i><b>Concluído:</b> finalizado / em mãos</span>
+          <span><i class="progress-legend-dot is-contracted" aria-hidden="true"></i><b>Contratado:</b> serviço fechado para a festa (conta como encaminhado)</span>
+        </div>
       </div>
       <div id="checklistAlerts" class="checklist-alert-grid" aria-label="Alertas do checklist"></div>
       <div class="toolbar checklist-toolbar">
@@ -371,6 +375,7 @@
             <label class="field-label">Etapa<select id="itemStage" class="input"></select></label>
             <label class="field-label">Status<select id="itemStatus" class="input"><option value="todo">A fazer</option><option value="doing">Em andamento</option><option value="contracted">Contratado</option><option value="done">Concluído</option></select></label>
           </div>
+          <p class="hint"><strong>Contratado:</strong> serviço fechado aguardando o dia da festa (já conta no progresso e não gera alerta de atraso). <strong>Concluído:</strong> tarefa ou entrega já finalizada.</p>
           <div class="grid-3">
             <label class="field-label">Pedido / contrato<input id="itemOrderNumber" class="input" maxlength="80" placeholder="Ex.: Pedido 1234" /></label>
             <label class="field-label">Entrega prevista<input id="itemDeliveryDate" class="input" type="date" /></label>
@@ -1000,9 +1005,9 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/invite-defaults.js?v=20261220p2"></script>
-  <script src="assets/app-core.js?v=20261220p2"></script>
-  <script src="assets/guest-id.js?v=20261220p2"></script>
-  <script src="assets/app.js?v=20261220p2"></script>
+  <script src="assets/invite-defaults.js?v=20261221p1"></script>
+  <script src="assets/app-core.js?v=20261221p1"></script>
+  <script src="assets/guest-id.js?v=20261221p1"></script>
+  <script src="assets/app.js?v=20261221p1"></script>
 </body>
 </html>

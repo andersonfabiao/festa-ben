@@ -367,6 +367,7 @@ test("checklistPhaseStats separa estatísticas de antes da festa e no dia da fes
     contracted: 1,
     todo: 1,
     settled: 3,
+    pending: 2,
     pct: 40,
     settledPct: 60,
   });
@@ -377,10 +378,28 @@ test("checklistPhaseStats separa estatísticas de antes da festa e no dia da fes
     contracted: 0,
     todo: 2,
     settled: 1,
+    pending: 2,
     pct: 33,
     settledPct: 33,
   });
   assert.equal(stats.all.total, 8);
   assert.equal(stats.all.done, 3);
   assert.equal(stats.all.todo, 3);
+  assert.equal(stats.all.pending, 4);
+});
+
+test("isChecklistItemSettled e isChecklistItemPending consideram contratado como encaminhado antes da festa", () => {
+  assert.equal(core.isChecklistItemSettled({ stage: "comida", status: "contracted" }), true);
+  assert.equal(core.isChecklistItemSettled({ stage: "comida", status: "done" }), true);
+  assert.equal(core.isChecklistItemSettled({ stage: "comida", status: "doing" }), false);
+  assert.equal(core.isChecklistItemSettled({ stage: "comida", status: "todo" }), false);
+
+  assert.equal(core.isChecklistItemPending({ stage: "comida", status: "contracted" }), false);
+  assert.equal(core.isChecklistItemPending({ stage: "comida", status: "done" }), false);
+  assert.equal(core.isChecklistItemPending({ stage: "comida", status: "doing" }), true);
+  assert.equal(core.isChecklistItemPending({ stage: "comida", status: "todo" }), true);
+
+  assert.equal(core.isChecklistItemPending({ stage: "dia", status: "contracted" }), true);
+  assert.equal(core.isChecklistItemPending({ stage: "dia", status: "done" }), false);
+  assert.equal(core.isChecklistItemPending({ stage: "dia", status: "todo" }), true);
 });

@@ -131,6 +131,12 @@
     );
     return hay.includes(q);
   });
+  const isChecklistItemSettled = core.isChecklistItemSettled || ((item) => !!item && (item.status === "done" || item.status === "contracted"));
+  const isChecklistItemPending = core.isChecklistItemPending || ((item) => {
+    if (!item) return false;
+    if (item.stage === "dia") return item.status !== "done";
+    return !isChecklistItemSettled(item);
+  });
   const checklistPhaseStats = core.checklistPhaseStats || ((items) => {
     const calc = (list) => {
       const done = list.filter((i) => i.status === "done").length;
@@ -139,6 +145,7 @@
       const todo = list.filter((i) => i.status !== "done" && i.status !== "doing" && i.status !== "contracted").length;
       const total = list.length;
       const settled = done + contracted;
+      const pending = doing + todo;
       return {
         total,
         done,
@@ -146,6 +153,7 @@
         contracted,
         todo,
         settled,
+        pending,
         pct: total ? Math.round((done / total) * 100) : 0,
         settledPct: total ? Math.round((settled / total) * 100) : 0,
       };
@@ -1179,7 +1187,7 @@
       '</span><span class="value">' + card.value + '</span><span class="note">' + card.note + '</span></div>').join("");
 
     const today = todayISO();
-    const overdue = state.items.filter((item) => item.status !== "done" && item.due && item.due < today).length;
+    const overdue = state.items.filter((item) => isChecklistItemPending(item) && item.due && item.due < today).length;
     const alerts = [];
     if (overdue) alerts.push({ icon: "⚠️", title: overdue + (overdue === 1 ? " item atrasado" : " itens atrasados"), detail: "Revise os prazos do checklist.", view: "checklist", tone: "danger" });
     if (pendingGuests) alerts.push({ icon: "⏳", title: pendingGuests + (pendingGuests === 1 ? " confirmação pendente" : " confirmações pendentes"), detail: "Confira quem ainda não respondeu.", view: "guests", tone: "warn" });
@@ -1287,17 +1295,24 @@
     const isDayScope = currentStage === "dia";
     const activeStats = isDayScope ? day : before;
 
-    $("#progressLabel").textContent =
-      before.done + " de " + before.total + " concluídos" +
-      (before.contracted ? " · " + before.contracted + (before.contracted === 1 ? " contratado" : " contratados") : "");
-    $("#progressPct").textContent = before.pct + "%";
+    $("#progressLabel").textContent = before.contracted
+      ? before.settled + " de " + before.total + " encaminhados (" +
+        before.done + (before.done === 1 ? " concluído" : " concluídos") + " · " +
+        before.contracted + (before.contracted === 1 ? " contratado" : " contratados") + ")"
+      : before.done + " de " + before.total + " concluídos";
+    $("#progressPct").textContent = before.settledPct + "%";
     $("#progressFill").style.width = before.pct + "%";
     const contractedFill = $("#progressContractedFill");
     if (contractedFill) contractedFill.style.width = before.settledPct + "%";
     const beforeTrack = $("#beforeProgressTrack");
     if (beforeTrack) {
-      beforeTrack.setAttribute("aria-valuenow", String(before.pct));
-      beforeTrack.setAttribute("aria-valuetext", before.done + " de " + before.total + " concluídos (" + before.pct + "%)");
+      beforeTrack.setAttribute("aria-valuenow", String(before.settledPct));
+      beforeTrack.setAttribute(
+        "aria-valuetext",
+        before.contracted
+          ? before.settled + " de " + before.total + " encaminhados (" + before.settledPct + "%: " + before.done + " concluídos e " + before.contracted + " contratados)"
+          : before.done + " de " + before.total + " concluídos (" + before.pct + "%)"
+      );
     }
     const beforeBtn = $("#beforeProgressBtn");
     if (beforeBtn) {
@@ -1334,11 +1349,11 @@
 
     const checklistStats = [
       { label: "Concluídos", value: activeStats.done, cls: "good" },
-      { label: "Em andamento", value: activeStats.doing, cls: "doing" },
       { label: "Contratados", value: activeStats.contracted, cls: "contracted" },
+      { label: "Em andamento", value: activeStats.doing, cls: "doing" },
       { label: "A fazer", value: activeStats.todo, cls: "todo" },
     ];
-    const statusKeys = ["done", "doing", "contracted", "todo"];
+    const statusKeys = ["done", "contracted", "doing", "todo"];
     const currentStatus = $("#statusFilter") ? $("#statusFilter").value : "";
     $("#checklistStats").innerHTML = checklistStats.map((st, index) =>
       '<button class="checklist-status-chip ' + st.cls + (currentStatus === statusKeys[index] ? " is-active" : "") +
@@ -1416,14 +1431,14 @@
       return false;
     }
     if (f.status && item.status !== f.status) return false;
-    if (f.pending && item.status === "done") return false;
-    if (checklistAlertFilter === "overdue" && !(item.due && item.due < todayISO() && item.status !== "done")) return false;
-    if (checklistAlertFilter === "today" && !(item.due === todayISO() && item.status !== "done")) return false;
+    if (f.pending && !isChecklistItemPending(item)) return false;
+    if (checklistAlertFilter === "overdue" && !(item.due && item.due < todayISO() && isChecklistItemPending(item))) return false;
+    if (checklistAlertFilter === "today" && !(item.due === todayISO() && isChecklistItemPending(item))) return false;
     if (checklistAlertFilter === "soon") {
       const limit = new Date();
       limit.setDate(limit.getDate() + 7);
       const limitISO = limit.toLocaleDateString("sv-SE");
-      if (!(item.due && item.due > todayISO() && item.due <= limitISO && item.status !== "done")) return false;
+      if (!(item.due && item.due > todayISO() && item.due <= limitISO && isChecklistItemPending(item))) return false;
     }
     if (checklistAlertFilter === "balance" && !(num(item.cost) > num(item.paid))) return false;
     if (f.q && !checklistItemMatchesQuery(item, f.q, stageById(item.stage).name)) {
@@ -1462,7 +1477,7 @@
   function itemHTML(item, searchQuery) {
     const st = STATUS[item.status] || STATUS.todo;
     const isDone = item.status === "done";
-    const overdue = item.due && item.due < todayISO() && !isDone;
+    const overdue = item.due && item.due < todayISO() && isChecklistItemPending(item);
     const fullyPaid = num(item.cost) > 0 && num(item.paid) >= num(item.cost);
     const link = safeUrl(item.link);
     const subtasks = Array.isArray(item.subtasks) ? item.subtasks : [];
@@ -1582,8 +1597,9 @@
         const order = { doing: 0, todo: 1, contracted: 2, done: 3 };
         return (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.title.localeCompare(b.title, "pt-BR");
       }
-      const ad = a.status === "done" ? 1 : 0;
-      const bd = b.status === "done" ? 1 : 0;
+      const dueRank = (item) => (item.status === "done" ? 2 : item.stage !== "dia" && item.status === "contracted" ? 1 : 0);
+      const ad = dueRank(a);
+      const bd = dueRank(b);
       if (ad !== bd) return ad - bd;
       if (a.due && b.due && a.due !== b.due) return a.due.localeCompare(b.due);
       if (a.due && !b.due) return -1;
@@ -1610,9 +1626,9 @@
     if (toolbar) toolbar.classList.toggle("is-empty", isEmpty);
 
     const alerts = [
-      { id: "overdue", icon: "⚠️", label: "Atrasados", count: state.items.filter((item) => item.due && item.due < today && item.status !== "done").length },
-      { id: "today", icon: "📅", label: "Vencem hoje", count: state.items.filter((item) => item.due === today && item.status !== "done").length },
-      { id: "soon", icon: "⏰", label: "Próximos 7 dias", count: state.items.filter((item) => item.due && item.due > today && item.due <= soonISO && item.status !== "done").length },
+      { id: "overdue", icon: "⚠️", label: "Atrasados", count: state.items.filter((item) => item.due && item.due < today && isChecklistItemPending(item)).length },
+      { id: "today", icon: "📅", label: "Vencem hoje", count: state.items.filter((item) => item.due === today && isChecklistItemPending(item)).length },
+      { id: "soon", icon: "⏰", label: "Próximos 7 dias", count: state.items.filter((item) => item.due && item.due > today && item.due <= soonISO && isChecklistItemPending(item)).length },
       { id: "balance", icon: "💳", label: "Com saldo", count: state.items.filter((item) => num(item.cost) > num(item.paid)).length },
     ];
     const alertWrap = $("#checklistAlerts");
@@ -1650,10 +1666,18 @@
       const sorted = sortItems(items);
       const total = items.length;
       const done = items.filter((i) => i.status === "done").length;
+      const contracted = stage.id === "dia" ? 0 : items.filter((i) => i.status === "contracted").length;
+      const settled = done + contracted;
+      const pending = total - settled;
       const subtotal = items.reduce((a, i) => a + num(i.cost), 0);
-      const pct = total ? Math.round((done / total) * 100) : 0;
+      const donePct = total ? Math.round((done / total) * 100) : 0;
+      const settledPct = total ? Math.round((settled / total) * 100) : 0;
       const isCollapsed = !items.length || collapsed.has(stage.id);
       const tint = stage.color + "16";
+      const stageProgressLabel = contracted
+        ? settled + "/" + total + " encaminhados" + (pending ? " · " + pending + (pending === 1 ? " pendente" : " pendentes") : "")
+        : done + "/" + total + " concluídos" + (pending ? " · " + pending + (pending === 1 ? " pendente" : " pendentes") : "");
+      const fillColor = stage.id === "dia" ? "#1f9d8f" : "#2fa84f";
 
       return (
         '<section class="stage-group' + (isCollapsed ? " is-collapsed" : "") +
@@ -1664,10 +1688,13 @@
               stage.icon + "</span>" +
             '<span class="stage-title"><span class="stage-title-text" role="heading" aria-level="2">' + esc(stage.name) + "</span>" +
               '<span class="stage-sub">' + (total
-                ? done + "/" + total + " concluídos · " + (total - done) + " pendentes" +
+                ? stageProgressLabel +
                   (subtotal ? ' · <span class="money">' + money(subtotal) + "</span>" : "")
                 : "Sem itens · abra para adicionar") + "</span></span>" +
-            '<span class="stage-progress"><span class="stage-progress-fill" style="width:' + pct + "%;background:" + stage.color + '"></span></span>' +
+            '<span class="stage-progress">' +
+              (contracted ? '<span class="stage-progress-contracted" style="width:' + settledPct + '%"></span>' : "") +
+              '<span class="stage-progress-fill" style="width:' + donePct + "%;background:" + fillColor + '"></span>' +
+            '</span>' +
             '<span class="stage-chevron">⌄</span>' +
           "</button>" +
           '<div class="stage-body"><div class="stage-add-row"><button class="btn btn-ghost btn-sm" type="button" data-add-stage="' + stage.id + '">＋ Adicionar em ' + esc(stage.name) + "</button></div>" +
@@ -1898,8 +1925,13 @@
           '<td class="num">' + (num(item.cost) ? pdfMoney(item.cost) : "—") + '</td>' +
           '<td class="num">' + (num(item.paid) ? pdfMoney(item.paid) : "—") + '</td></tr>';
       }).join("");
+      const stageDone = items.filter((item) => item.status === "done").length;
+      const stageContracted = stage.id === "dia" ? 0 : items.filter((item) => item.status === "contracted").length;
+      const stageSummary = stageContracted
+        ? (stageDone + stageContracted) + "/" + items.length + " encaminhados (" + stageDone + " conc. · " + stageContracted + " contr.)"
+        : stageDone + "/" + items.length + " concluídos";
       return '<section><div class="stage-head"><h2>' + stage.icon + " " + esc(stage.name) + '</h2><span>' +
-        items.filter((item) => item.status === "done").length + "/" + items.length + " concluídos · " + pdfMoney(planned) + " previsto · " + pdfMoney(paid) +
+        stageSummary + " · " + pdfMoney(planned) + " previsto · " + pdfMoney(paid) +
         '</span></div><table><thead><tr><th></th><th>Item</th><th>Status</th><th>Qtd.</th><th>Prazo</th><th class="num">Previsto</th><th class="num">Pago</th></tr></thead><tbody>' + rows + "</tbody></table></section>";
     }).join("");
 
@@ -1914,8 +1946,10 @@
       '</style></head><body><header><div><h1>Checklist da festa do ' + esc(meta.name) + '</h1><p>' + esc(longDate(meta.date)) + (meta.time ? " · " + esc(meta.time.replace(":", "h")) : "") + " · " + esc(meta.location || "Local a definir") +
       '</p><p>Gerado em ' + esc(generatedAt) + '</p></div><div class="totals"><b>' +
       (s.phases && s.phases.day.total
-        ? "Antes: " + s.phases.before.done + "/" + s.phases.before.total + " · No dia: " + s.phases.day.done + "/" + s.phases.day.total
-        : s.done + "/" + s.total + " concluídos") +
+        ? "Antes: " + s.phases.before.settled + "/" + s.phases.before.total + " encaminhados · No dia: " + s.phases.day.done + "/" + s.phases.day.total
+        : (s.phases && s.phases.before.contracted
+          ? s.phases.before.settled + "/" + s.phases.before.total + " encaminhados"
+          : s.done + "/" + s.total + " concluídos")) +
       "</b><span>Previsto: " + pdfMoney(s.previsto) + " · Pago: " + pdfMoney(s.pago) +
       '</span></div></header>' + stageSections + '<p class="note">□ Use os quadrados para conferência manual durante a organização e no dia da festa.</p>' +
       '<p class="no-print">Na janela de impressão, escolha “Salvar como PDF” ou selecione sua impressora.</p>' +
@@ -2047,9 +2081,12 @@
       return a.title.localeCompare(b.title, "pt-BR");
     });
 
+    const budgetDone = state.items.filter((i) => i.status === "done").length;
+    const budgetContracted = state.items.filter((i) => i.status === "contracted").length;
     $("#budgetTableCount").textContent =
       items.length + (items.length === 1 ? " item" : " itens") +
-      " · " + state.items.filter((i) => i.status === "done").length + " concluídos";
+      " · " + budgetDone + (budgetDone === 1 ? " concluído" : " concluídos") +
+      (budgetContracted ? " · " + budgetContracted + (budgetContracted === 1 ? " contratado" : " contratados") : "");
 
     if (!items.length) {
       body.innerHTML =
@@ -3963,7 +4000,7 @@
 
   /* ---------- Convite ---------- */
 
-  const INVITE_RELEASE = "20261220p2";
+  const INVITE_RELEASE = "20261221p1";
 
   function invitePageUrl() {
     try {

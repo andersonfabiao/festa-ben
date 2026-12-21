@@ -118,6 +118,17 @@
     return hay.includes(q);
   }
 
+  function isChecklistItemSettled(item) {
+    const status = item && item.status;
+    return status === "done" || status === "contracted";
+  }
+
+  function isChecklistItemPending(item) {
+    if (!item || typeof item !== "object") return false;
+    if (item.stage === "dia") return item.status !== "done";
+    return !isChecklistItemSettled(item);
+  }
+
   function summarizeChecklistBucket(list) {
     const items = Array.isArray(list) ? list : [];
     let done = 0;
@@ -133,6 +144,7 @@
     });
     const total = items.length;
     const settled = done + contracted;
+    const pending = doing + todo;
     return {
       total,
       done,
@@ -140,6 +152,7 @@
       contracted,
       todo,
       settled,
+      pending,
       pct: total ? Math.round((done / total) * 100) : 0,
       settledPct: total ? Math.round((settled / total) * 100) : 0,
     };
@@ -414,6 +427,8 @@
     parseBulkSubtaskLines,
     subtaskMatchesQuery,
     checklistItemMatchesQuery,
+    isChecklistItemSettled,
+    isChecklistItemPending,
     checklistPhaseStats,
     calculateItemCost,
     nonRsvpFingerprint,

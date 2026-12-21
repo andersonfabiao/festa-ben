@@ -363,7 +363,7 @@ strong { font-weight: 800; }
   inset: 0 auto 0 0;
   width: 0;
   border-radius: inherit;
-  background: #c7b9f8;
+  background: #a084f7;
   transition: width 0.65s var(--motion-ios);
 }
 .progress-fill {
@@ -402,6 +402,31 @@ strong { font-weight: 800; }
 .progress-row.is-active { background: #eaf4ff; border-color: var(--blue); box-shadow: 0 0 0 2px rgba(47,128,237,.12); }
 .progress-row.is-day.is-active { background: #eaf8f6; border-color: #1f9d8f; box-shadow: 0 0 0 2px rgba(31,157,143,.14); }
 .progress-row[hidden] { display: none; }
+.progress-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 6px 10px 2px;
+  border-top: 1px dashed #e2ecf6;
+  color: #5b718a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.progress-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.progress-legend b { color: var(--navy); font-weight: 800; }
+.progress-legend-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+.progress-legend-dot.is-done { background: #2fa84f; }
+.progress-legend-dot.is-contracted { background: #a084f7; }
 .checklist-stats-scope {
   margin: 0 0 8px;
   font-size: 0.76rem;
@@ -801,6 +826,7 @@ textarea.input { resize: vertical; min-height: 78px; }
   color: var(--muted);
 }
 .stage-progress {
+  position: relative;
   flex: none;
   width: 120px;
   height: 8px;
@@ -808,7 +834,23 @@ textarea.input { resize: vertical; min-height: 78px; }
   background: #eaf1f9;
   overflow: hidden;
 }
-.stage-progress > div, .stage-progress > .stage-progress-fill { display: block; height: 100%; border-radius: inherit; transition: width 0.4s ease; }
+.stage-progress > .stage-progress-contracted {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #a084f7;
+  transition: width 0.4s ease;
+}
+.stage-progress > div, .stage-progress > .stage-progress-fill {
+  position: relative;
+  z-index: 1;
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.4s ease;
+}
 .stage-chevron {
   flex: none;
   width: 28px;
